@@ -57,7 +57,7 @@ section h2{font-size:20px;margin-bottom:12px}
 .bar i{position:absolute;top:0;bottom:0}.bar i.p{left:50%;background:var(--pos);border-radius:0 6px 6px 0}.bar i.q{right:50%;background:var(--neg);border-radius:6px 0 0 6px}
 .bar1{height:12px;background:var(--soft);border-radius:6px;overflow:hidden}.bar1 i{display:block;height:100%;background:var(--acc)}
 table{width:100%;border-collapse:collapse}th{font-size:13px;color:var(--mute);text-align:left;font-weight:600;padding:6px 4px}td{padding:8px 4px;border-top:1px solid var(--line)}.r{text-align:right}
-.x{display:grid;grid-template-columns:4.2em minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:12px 4px;border-top:1px solid var(--line);border-radius:8px}
+.x{display:grid;grid-template-columns:4.2em minmax(0,1fr) auto auto auto;gap:10px;align-items:center;padding:12px 4px;border-top:1px solid var(--line);border-radius:8px}
 .x[data-a]{cursor:pointer}.x[data-a]:hover{background:var(--soft)}
 .x .d{font-size:13px;color:var(--mute)}.x .m b{display:block;font-weight:600}.x small{color:var(--mute);font-size:13px}
 .x.t{color:var(--mute)}.x.t b{display:inline;color:var(--ink)}
@@ -106,6 +106,7 @@ fieldset{border:1px solid var(--line);border-radius:10px;padding:8px 12px 12px;m
 <fieldset id="partsF"><legend>Pour qui ? <button type="button" class="link" id="allP">Tout le monde</button> <button type="button" class="link" id="noP">Personne</button></legend><div id="parts" class="chips"></div></fieldset>
 <p id="chHint" class="sub"></p>
 <label>Photo du ticket ou de la facture<input name="file" type="file" accept="image/*,application/pdf"></label>
+<label>Lien vers la facture (facultatif)<input name="url" type="url" inputmode="url" placeholder="https://drive.google.com/…" autocomplete="off"></label>
 <p id="rcNow" class="sub"></p>
 <p id="efErr" class="err"></p>
 <div class="btns"><button type="button" class="danger" id="efDel">Supprimer</button><span></span><button type="button" class="ghost" id="efCancel">Annuler</button><button class="pri" id="efOk">Enregistrer</button></div>
@@ -123,7 +124,7 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const eur=c=>((c||0)/100).toLocaleString('fr-FR',{style:'currency',currency:'EUR'});
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const fdate=s=>{if(!s)return '';const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString('fr-FR',{day:'numeric',month:'short'})};
-const CATS={quotidien:['Courses','Repas','Matériaux','Outillage','Sorties','Autre'],charges:['Électricité','Eau','Assurance','Internet','Taxe foncière','Entretien','Autre'],travaux:['Maçonnerie','Charpente / toiture','Électricité','Plomberie','Isolation','Menuiseries','Matériaux','Outillage / location','Artisans','Autre']};
+const CATS={quotidien:['Courses','Repas','Matériaux','Outillage','Sorties','Autre'],charges:['Électricité','Eau','Assurance','Internet','Taxe foncière','Entretien','Autre'],travaux:['Electricité','Plomberie','Toiture','Ouvertures','Chappes','Outillage/imprévus','Cloisons/Isolation/Peinture','Echaffaudage','Livraisons/Bouffe','Fenêtres','Facade','Administratif/autre tricount','Autre']};
 const PAGES={quotidien:'Quotidien',charges:'Charges',travaux:'Travaux'};
 const isT=p=>p==='charges'||p==='travaux';
 const per=p=>cfg?.periods?.[p]||'p-'+p+'-1';
@@ -211,7 +212,7 @@ function renderPage(p){const list=current(p),ex=list.filter(e=>e.kind!=='transfe
 function row(e,ro){if(e.kind==='transfer'){const t=e.note==='report'?`<b>Report</b> · ${esc(name(e.to))} devait à ${esc(name(e.payer))}`:`<b>Remboursement</b> · ${esc(name(e.payer))} → ${esc(name(e.to))}`;
   return `<li class="x t"><span class="d">${fdate(e.date)}</span><span class="m">${t}</span><span class="num">${eur(e.amount)}</span>${ro?'':`<button class="mini" data-a="del" data-id="${esc(e.id)}" aria-label="Supprimer">×</button>`}</li>`}
  const n=(e.parts||[]).length,all=mems().length;
- return `<li class="x"${ro?'':` data-a="edit" data-id="${esc(e.id)}" tabindex="0"`}><span class="d">${fdate(e.date)}</span><span class="m"><b>${esc(e.title)}</b><small>${esc(e.cat||'Autre')} · payé par ${esc(name(e.payer))}${e.page==='quotidien'&&n&&n<all?` · ${n} pers.`:''}</small></span>${e.receipt?`<button type="button" class="rc" data-rc="${esc(e.receipt)}">Ticket</button>`:''}<span class="num">${eur(e.amount)}</span></li>`}
+ return `<li class="x"${ro?'':` data-a="edit" data-id="${esc(e.id)}" tabindex="0"`}><span class="d">${fdate(e.date)}</span><span class="m"><b>${esc(e.title)}</b><small>${esc(e.cat||'Autre')} · payé par ${esc(name(e.payer))}${e.page==='quotidien'&&n&&n<all?` · ${n} pers.`:''}</small></span>${e.receipt?`<button type="button" class="rc" data-rc="${esc(e.receipt)}">Ticket</button>`:''}${e.url&&/^https:\/\//.test(e.url)?`<a class="rc" href="${esc(e.url)}" target="_blank" rel="noopener">Facture</a>`:''}<span class="num">${eur(e.amount)}</span></li>`}
 
 function renderHistory(){const a=[...arch].sort((x,y)=>(y.closedAt||0)-(x.closedAt||0));
  let h=`<section><h2>Périodes clôturées</h2>${a.length?`<ul class="hist">${a.map(r=>`<li><details data-p="${esc(r.id)}"${openH.has(r.id)?' open':''}><summary><span><b>${esc(r.label)}</b><small>${esc(PAGES[r.page]||'')} · clôturée le ${new Date(r.closedAt||0).toLocaleDateString('fr-FR')} · ${r.count||0} lignes</small></span><span class="num">${eur(r.total)}</span></summary>${histBody(r)}</details></li>`).join('')}</ul>`:'<p class="empty">Aucune période clôturée. Quand tu remets une page à zéro, ses dépenses et les soldes sont archivés ici.</p>'}</section>`;
@@ -222,7 +223,7 @@ function histBody(r){const list=sortE(exps.filter(e=>e.period===r.period&&e.page
 
 function renderSettings(){if(setDirty&&draft)return;const c=cfg||{members:[],lots:[]};draft={members:(c.members||[]).map(m=>({...m})),lots:(c.lots||[]).map(l=>({...l}))};drawSettings()}
 function drawSettings(){const d=draft;
- $('#view').innerHTML=`<section><h2>Appartements et tantièmes</h2><table class="ed"><thead><tr><th>Appartement</th><th class="r">Tantièmes</th><th></th></tr></thead><tbody>${d.lots.map((l,i)=>`<tr><td><input data-k="lot.name" data-i="${i}" value="${esc(l.name)}" aria-label="Nom de l’appartement"></td><td class="r"><input class="nb" data-k="lot.tant" data-i="${i}" inputmode="numeric" value="${esc(l.tant)}" aria-label="Tantièmes"></td><td><button class="mini" data-a="rmLot" data-i="${i}" aria-label="Supprimer l’appartement">×</button></td></tr>`).join('')}</tbody></table>
+ $('#view').innerHTML=`<section><h2>Appartements et tantièmes</h2><table class="ed"><thead><tr><th>Appartement</th><th class="r">Tantièmes</th><th></th></tr></thead><tbody>${d.lots.map((l,i)=>`<tr><td><input data-k="lot.name" data-i="${i}" value="${esc(l.name)}" aria-label="Nom de l’appartement"></td><td class="r"><input class="nb" data-k="lot.tant" data-i="${i}" inputmode="decimal" value="${esc(l.tant)}" aria-label="Tantièmes"></td><td><button class="mini" data-a="rmLot" data-i="${i}" aria-label="Supprimer l’appartement">×</button></td></tr>`).join('')}</tbody></table>
  <p class="sub" id="ttl"></p><button class="ghost" data-a="addLot">+ Appartement</button></section>
  <section><h2>Personnes</h2><p class="sub">Prénom, adresse e-mail (pour les relances) et appartement.</p><ul class="mem">${d.members.map((m,i)=>`<li><input data-k="m.name" data-i="${i}" value="${esc(m.name)}" placeholder="Prénom" aria-label="Prénom"><input data-k="m.email" data-i="${i}" type="email" value="${esc(m.email||'')}" placeholder="adresse e-mail" aria-label="E-mail"><select data-k="m.lot" data-i="${i}" aria-label="Appartement">${d.lots.map(l=>`<option value="${esc(l.id)}"${l.id===m.lot?' selected':''}>${esc(l.name)}</option>`).join('')}</select><button class="mini" data-a="rmMem" data-i="${i}" aria-label="Retirer">×</button></li>`).join('')}</ul><button class="ghost" data-a="addMem">+ Personne</button></section>
  <section class="foot"><button class="pri" data-a="saveCfg">Enregistrer les réglages</button><span class="sub" id="dirty">${setDirty?'Modifications non enregistrées':''}</span></section>
@@ -235,7 +236,7 @@ $('#me').addEventListener('change',e=>{me=e.target.value;try{localStorage.setIte
 
 function openExp(p,e){editing=e||null;removeRc=false;const f=$('#ef').elements;const pg=e?.page||p;
  $('#efT').textContent=(e?'Modifier':'Nouvelle')+(pg==='charges'?' charge':pg==='travaux'?' dépense de travaux':' dépense');
- f.title.value=e?.title||'';f.amount.value=e?String((e.amount/100).toFixed(2)).replace('.',','):'';f.date.value=e?.date||today();f.file.value='';
+ f.title.value=e?.title||'';f.amount.value=e?String((e.amount/100).toFixed(2)).replace('.',','):'';f.date.value=e?.date||today();f.file.value='';f.url.value=e?.url||'';
  f.payer.innerHTML=mems().map(m=>`<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('');f.payer.value=e?.payer||(mem(me)?me:mems()[0]?.id||'');
  f.cat.innerHTML=CATS[pg].map(c=>`<option>${esc(c)}</option>`).join('');f.cat.value=e?.cat||CATS[pg][0];
  const sel=e?.parts?.length?e.parts:mems().map(m=>m.id);
@@ -261,7 +262,7 @@ $('#ef').addEventListener('submit',async ev=>{ev.preventDefault();const f=ev.tar
  const ok=$('#efOk');ok.disabled=true;er.textContent='';
  try{let receipt=removeRc?null:(editing?.receipt||null);const file=f.file.files[0];
   if(file){if(!assets)throw{message:'L’envoi de photos n’est pas disponible pour toi ici.'};ok.textContent='Envoi de la photo…';const r=await assets.upload(await shrink(file));receipt=r.id}
-  const data={page:p,period:editing?.period||per(p),kind:'expense',title:f.title.value.trim(),amount:a,payer:f.payer.value,date:f.date.value||today(),cat:f.cat.value,parts,receipt,createdAt:editing?.createdAt||Date.now(),by:me||''};
+  const data={page:p,period:editing?.period||per(p),kind:'expense',title:f.title.value.trim(),amount:a,payer:f.payer.value,date:f.date.value||today(),cat:f.cat.value,parts,receipt,url:/^https:\/\//.test(f.url.value.trim())?f.url.value.trim():null,createdAt:editing?.createdAt||Date.now(),by:me||''};
   await (editing?db.collection('expenses').doc(editing.id):db.collection('expenses').doc()).set(data);
   $('#dlg').close();toast(editing?'Dépense modifiée':'Dépense ajoutée')}
  catch(e){er.textContent=msg(e)}finally{ok.disabled=false;ok.textContent='Enregistrer'}});
@@ -318,7 +319,7 @@ document.addEventListener('click',async ev=>{const rc=ev.target.closest('[data-r
 });
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('.x[data-a]'))e.target.click()});
 $('#view').addEventListener('input',e=>{const k=e.target.dataset.k;if(!k||!draft)return;const i=+e.target.dataset.i,v=e.target.value;
- if(k==='lot.name')draft.lots[i].name=v;if(k==='lot.tant'){draft.lots[i].tant=v.replace(/\D/g,'');updTotal()}
+ if(k==='lot.name')draft.lots[i].name=v;if(k==='lot.tant'){draft.lots[i].tant=v.replace(',','.').replace(/[^\d.]/g,'');updTotal()}
  if(k==='m.name')draft.members[i].name=v;if(k==='m.email')draft.members[i].email=v;if(k==='m.lot')draft.members[i].lot=v;
  setDirty=true;$('#dirty').textContent='Modifications non enregistrées'});
 $('#view').addEventListener('change',e=>{if(e.target.dataset.k==='m.lot'){draft.members[+e.target.dataset.i].lot=e.target.value;setDirty=true}});
