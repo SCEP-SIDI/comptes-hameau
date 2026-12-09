@@ -132,7 +132,10 @@ let view='quotidien',me='',editing=null,removeRc=false,lastSt=[],draft=null,setD
 try{me=localStorage.getItem('hameau-me')||''}catch(e){}
 const mems=()=>cfg?.members||[];
 const mem=id=>mems().find(m=>m.id===id);
-const name=id=>mem(id)?.name||'Ancien membre';
+const lotById=id=>(cfg?.lots||[]).find(l=>l.id===id);
+const lotOf=id=>mem(id)?.lot||id;
+const units=()=>(cfg?.lots||[]).filter(l=>mems().some(m=>m.lot===l.id));
+const name=id=>mem(id)?.name||lotById(id)?.name||'Ancien membre';
 const totT=()=>(cfg?.lots||[]).reduce((a,l)=>a+(+l.tant||0),0);
 const status=t=>{$('#status').textContent=t};
 let tt;const toast=t=>{const el=$('#toast');el.textContent=t;el.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>el.classList.remove('on'),2800)};
@@ -141,11 +144,11 @@ const msg=e=>e?.code==='42501'||/row-level security/i.test(e?.message||'')?'Acc�
 function split(total,w){const W=w.reduce((a,b)=>a+b,0);if(!W||!w.length)return w.map(()=>0);const raw=w.map(x=>total*x/W),out=raw.map(Math.floor);let r=total-out.reduce((a,b)=>a+b,0);const ord=raw.map((x,i)=>[x-Math.floor(x),i]).sort((a,b)=>b[0]-a[0]);for(let k=0;r>0;k++,r--)out[ord[k%ord.length][1]]++;return out}
 function lotShares(total){const lots=(cfg?.lots||[]).filter(l=>mems().some(m=>m.lot===l.id));const lp=split(total,lots.map(l=>+l.tant||0));return lots.map((l,i)=>({lot:l,amt:lp[i]}))}
 function shares(e){const m={};
- if(isT(e.page)){for(const {lot,amt} of lotShares(e.amount)){const ms=mems().filter(x=>x.lot===lot.id);split(amt,ms.map(()=>1)).forEach((c,j)=>m[ms[j].id]=(m[ms[j].id]||0)+c)}}
+ if(isT(e.page)){for(const {lot,amt} of lotShares(e.amount))m[lot.id]=(m[lot.id]||0)+amt}
  else{const ids=(e.parts&&e.parts.length?e.parts:mems().map(x=>x.id));split(e.amount,ids.map(()=>1)).forEach((c,j)=>m[ids[j]]=(m[ids[j]]||0)+c)}
  return m}
-function balances(list){const b={};mems().forEach(m=>b[m.id]=0);
- for(const e of list){b[e.payer]=(b[e.payer]||0)+e.amount;if(e.kind==='transfer'){b[e.to]=(b[e.to]||0)-e.amount;continue}const s=shares(e);for(const k in s)b[k]=(b[k]||0)-s[k]}
+function balances(list,byLot){const b={},k=id=>byLot?lotOf(id):id;(byLot?units():mems()).forEach(u=>b[u.id]=0);
+ for(const e of list){b[k(e.payer)]=(b[k(e.payer)]||0)+e.amount;if(e.kind==='transfer'){b[k(e.to)]=(b[k(e.to)]||0)-e.amount;continue}const s=shares(e);for(const x in s)b[k(x)]=(b[k(x)]||0)-s[x]}
  return b}
 function settle(b){const cr=[],dt=[];for(const k in b){if(b[k]>0)cr.push([k,b[k]]);else if(b[k]<0)dt.push([k,-b[k]])}
  cr.sort((a,c)=>c[1]-a[1]);dt.sort((a,c)=>c[1]-a[1]);const out=[];let i=0,j=0;
@@ -164,35 +167,39 @@ function render(){document.querySelectorAll('nav a').forEach(a=>a.classList.togg
  if(view==='bilan')return renderBilan();
  renderPage(view)}
 
-function pstats(list){const o={},g=k=>o[k]??={paid:0,share:0};for(const e of list){if(e.kind==='transfer')continue;g(e.payer).paid+=e.amount;const s=shares(e);for(const k in s)g(k).share+=s[k]}return o}
-function combo(){const bq=balances(current('quotidien')),bc=balances(current('charges')),bt={};for(const k of new Set([...Object.keys(bq),...Object.keys(bc)]))bt[k]=(bq[k]||0)+(bc[k]||0);return {bq,bc,bt}}
+function pstats(list,byLot){const o={},g=k=>o[byLot?lotOf(k):k]??={paid:0,share:0};for(const e of list){if(e.kind==='transfer')continue;g(e.payer).paid+=e.amount;const s=shares(e);for(const k in s)g(k).share+=s[k]}return o}
+function combo(){const bq=balances(current('quotidien'),true),bc=balances(current('charges'),true),bt={};for(const k of new Set([...Object.keys(bq),...Object.keys(bc)]))bt[k]=(bq[k]||0)+(bc[k]||0);return {bq,bc,bt}}
 const sg=v=>`<span class="num ${v>0?'pos':v<0?'neg':''}">${v>0?'+':''}${eur(v)}</span>`;
-function renderBilan(){const {bq,bc,bt}=combo(),st=settle(bt);lastSt=st;const sq=pstats(current('quotidien')),sc=pstats(current('charges'));
+function renderBilan(){const {bq,bc,bt}=combo(),st=settle(bt);lastSt=st;const sq=pstats(current('quotidien'),true),sc=pstats(current('charges'),true),u=lotOf(me);
  let h='<section class="sum">';
- if(mem(me)){const t=bt[me]||0,line=(lab,hash,s,b)=>`<li><a href="#${hash}">${lab}</a><span class="sub">ta part ${eur(s?.share)} · payé ${eur(s?.paid)}</span>${sg(b||0)}</li>`;
-  h+=`<div><p class="lab">Ton solde total, quotidien + charges</p><p class="big num ${t>0?'pos':t<0?'neg':''}">${t>0?'+':''}${eur(t)}</p><p class="sub">${t>0?'On te doit cette somme au total.':t<0?'Tu dois cette somme au total.':'Tu es à jour sur les deux pages.'}</p></div>
-  <div class="mine"><p class="lab">Détail pour ${esc(name(me))}</p><ul class="det">${line('Quotidien','quotidien',sq[me],bq[me])}${line('Charges','charges',sc[me],bc[me])}<li class="tot"><b>Total</b><span></span>${sg(t)}</li></ul><p class="sub">Les remboursements déjà enregistrés sont compris dans les soldes.</p></div>`}
+ if(mem(me)){const t=bt[u]||0,line=(lab,hash,s,b)=>`<li><a href="#${hash}">${lab}</a><span class="sub">ta part ${eur(s?.share)} · payé ${eur(s?.paid)}</span>${sg(b||0)}</li>`;
+  h+=`<div><p class="lab">Solde de ton appartement, quotidien + charges</p><p class="big num ${t>0?'pos':t<0?'neg':''}">${t>0?'+':''}${eur(t)}</p><p class="sub">${t>0?'On te doit cette somme au total.':t<0?'Tu dois cette somme au total.':'Tu es à jour sur les deux pages.'}</p></div>
+  <div class="mine"><p class="lab">Détail pour ${esc(name(u))}</p><ul class="det">${line('Quotidien','quotidien',sq[u],bq[u])}${line('Charges','charges',sc[u],bc[u])}<li class="tot"><b>Total</b><span></span>${sg(t)}</li></ul><p class="sub">Les remboursements déjà enregistrés sont compris dans les soldes.</p></div>`}
  else h+='<div><p class="lab">Bilan des deux pages</p><p class="sub">Choisis ton prénom en haut (« Je suis ») pour voir combien tu dois au total.</p></div>';
  h+='</section>';
  h+=`<section><div class="sh"><h2>Qui doit quoi, au total</h2>${st.length?'<button class="ghost" data-a="remindAll">Relancer tout le monde</button>':''}</div>`+
- (st.length?`<ul class="rows">${st.map((t,i)=>`<li class="tr"><span><b>${esc(name(t.from))}</b> doit <b class="num">${eur(t.amount)}</b> à <b>${esc(name(t.to))}</b></span><span class="act"><button class="ghost" data-a="remind" data-i="${i}">Relancer</button><button class="ghost" data-a="paid" data-i="${i}">Remboursé</button></span></li>`).join('')}</ul><p class="sub">Les travaux sont à part : voir la page <a href="#travaux">Travaux</a>. Un seul virement par personne couvre à la fois le quotidien et les charges. Un remboursement enregistré ici est réparti automatiquement entre les deux pages.</p>`:'<p class="empty">Tout le monde est à jour.</p>')+'</section>';
- h+=`<section><h2>Soldes de chacun</h2><div class="scroll"><table><thead><tr><th>Personne</th><th class="r">Quotidien</th><th class="r">Charges</th><th class="r">Total</th></tr></thead><tbody>${mems().map(m=>`<tr${m.id===me?' class="tot"':''}><td>${esc(m.name)}</td><td class="r">${sg(bq[m.id]||0)}</td><td class="r">${sg(bc[m.id]||0)}</td><td class="r"><b>${sg(bt[m.id]||0)}</b></td></tr>`).join('')}</tbody></table></div><p class="sub">Positif : on lui doit de l’argent. Négatif : il ou elle doit de l’argent.</p></section>`;
+ (st.length?`<ul class="rows">${st.map((t,i)=>`<li class="tr"><span><b>${esc(name(t.from))}</b> doit <b class="num">${eur(t.amount)}</b> à <b>${esc(name(t.to))}</b></span><span class="act"><button class="ghost" data-a="remind" data-i="${i}">Relancer</button><button class="ghost" data-a="paid" data-i="${i}">Remboursé</button></span></li>`).join('')}</ul><p class="sub">Les travaux sont à part : voir la page <a href="#travaux">Travaux</a>. Dans le Bilan, chaque appartement compte pour un : les dépenses du quotidien d’un couple sont additionnées. Un seul virement par appartement couvre à la fois le quotidien et les charges. Un remboursement enregistré ici est réparti automatiquement entre les deux pages.</p>`:'<p class="empty">Tout le monde est à jour.</p>')+'</section>';
+ h+=`<section><h2>Soldes par appartement</h2><div class="scroll"><table><thead><tr><th>Appartement</th><th class="r">Quotidien</th><th class="r">Charges</th><th class="r">Total</th></tr></thead><tbody>${units().map(m=>`<tr${m.id===u?' class="tot"':''}><td>${esc(m.name)}</td><td class="r">${sg(bq[m.id]||0)}</td><td class="r">${sg(bc[m.id]||0)}</td><td class="r"><b>${sg(bt[m.id]||0)}</b></td></tr>`).join('')}</tbody></table></div><p class="sub">Positif : on lui doit de l’argent. Négatif : il ou elle doit de l’argent.</p></section>`;
  h+='<section class="foot"><button class="ghost" data-a="csvBoth">Exporter les deux pages (CSV)</button></section>';
  $('#view').innerHTML=h}
 async function payBoth(t){const {bq,bc}=combo(),alloc={quotidien:0,charges:0};let rest=t.amount;
  for(const [p,b] of [['quotidien',bq],['charges',bc]]){const x=Math.max(0,Math.min(rest,-(b[t.from]||0),b[t.to]||0));alloc[p]+=x;rest-=x}
- if(rest>0)alloc[Math.abs(bc[t.from]||0)>=Math.abs(bq[t.from]||0)?'charges':'quotidien']+=rest;
- for(const p of ['quotidien','charges'])if(alloc[p]>0)await db.collection('expenses').doc().set({page:p,period:cfg.periods[p],kind:'transfer',note:'remb',payer:t.from,to:t.to,amount:alloc[p],date:today(),createdAt:Date.now(),title:''})}
+ alloc.charges+=rest;const docs=[];
+ if(alloc.charges>0)docs.push({page:'charges',payer:t.from,to:t.to,amount:alloc.charges});
+ if(alloc.quotidien>0){const bm=balances(current('quotidien'));const dt=mems().filter(m=>m.lot===t.from).map(m=>[m.id,Math.max(0,-(bm[m.id]||0))]).sort((a,c)=>c[1]-a[1]),cr=mems().filter(m=>m.lot===t.to).map(m=>[m.id,Math.max(0,bm[m.id]||0)]).sort((a,c)=>c[1]-a[1]);let r=alloc.quotidien,i=0,j=0;
+  while(r>0&&i<dt.length&&j<cr.length){const x=Math.min(r,dt[i][1],cr[j][1]);if(x>0){docs.push({page:'quotidien',payer:dt[i][0],to:cr[j][0],amount:x});r-=x;dt[i][1]-=x;cr[j][1]-=x}if(!dt[i][1])i++;if(j<cr.length&&!cr[j][1])j++}
+  if(r>0)docs.push({page:'quotidien',payer:dt[0]?.[0]||t.from,to:cr[0]?.[0]||t.to,amount:r})}
+ for(const d of docs)await db.collection('expenses').doc().set({...d,period:per(d.page),kind:'transfer',note:'remb',date:today(),createdAt:Date.now(),title:''})}
 
-function renderPage(p){const list=current(p),ex=list.filter(e=>e.kind!=='transfer');const total=ex.reduce((a,e)=>a+e.amount,0);const b=balances(list),st=settle(b);lastSt=st;
- const mine=me&&mem(me)?b[me]||0:null;
- const rule=isT(p)?`Réparti selon les tantièmes (sur ${totT()}), puis à parts égales dans chaque appartement.`:'Partagé à parts égales entre les personnes cochées.';
+function renderPage(p){const list=current(p),ex=list.filter(e=>e.kind!=='transfer');const total=ex.reduce((a,e)=>a+e.amount,0);const b=balances(list,isT(p)),st=settle(b);lastSt=st;
+ const u=isT(p)?lotOf(me):me,mine=me&&mem(me)?b[u]||0:null;
+ const rule=isT(p)?`Réparti selon les tantièmes (sur ${totT()}) : chaque appartement compte pour un.`:'Partagé à parts égales entre les personnes cochées.';
  let h=`<section class="sum"><div><p class="lab">${p==='charges'?'Charges de la période':p==='travaux'?'Travaux de la période':'Dépenses de la période'}</p><p class="big num">${eur(total)}</p><p class="sub">${ex.length} dépense${ex.length>1?'s':''} · ${rule}</p></div>`+
- (mine!==null?`<div class="mine"><p class="lab">Ton solde</p><p class="big num ${mine>0?'pos':mine<0?'neg':''}">${mine>0?'+':''}${eur(mine)}</p><p class="sub">${mine>0?'On te doit de l’argent':mine<0?'Tu dois de l’argent':'Tu es à jour'}</p>${p==='travaux'?'<p class="sub">Les travaux ne sont pas comptés dans le Bilan.</p>':`<p class="sub"><a href="#bilan">Avec ${p==='charges'?'le quotidien':'les charges'}, ton total : <b class="num">${(()=>{const t=combo().bt[me]||0;return (t>0?'+':'')+eur(t)})()}</b></a></p>`}</div>`:'<div class="mine"><p class="lab">Ton solde</p><p class="sub">Choisis ton prénom en haut (« Je suis ») pour voir ton solde.</p></div>')+'</section>';
+ (mine!==null?`<div class="mine"><p class="lab">${isT(p)?'Solde de ton appartement':'Ton solde'}</p><p class="big num ${mine>0?'pos':mine<0?'neg':''}">${mine>0?'+':''}${eur(mine)}</p><p class="sub">${mine>0?'On te doit de l’argent':mine<0?'Tu dois de l’argent':'Tu es à jour'}</p>${p==='travaux'?'<p class="sub">Les travaux ne sont pas comptés dans le Bilan.</p>':`<p class="sub"><a href="#bilan">Avec ${p==='charges'?'le quotidien':'les charges'}, total de ton appartement : <b class="num">${(()=>{const t=combo().bt[lotOf(me)]||0;return (t>0?'+':'')+eur(t)})()}</b></a></p>`}</div>`:'<div class="mine"><p class="lab">Ton solde</p><p class="sub">Choisis ton prénom en haut (« Je suis ») pour voir ton solde.</p></div>')+'</section>';
  h+=`<section><div class="sh"><h2>Qui doit quoi</h2>${st.length?'<button class="ghost" data-a="remindAll">Relancer tout le monde</button>':''}</div>`+
  (st.length?`<ul class="rows">${st.map((t,i)=>`<li class="tr"><span><b>${esc(name(t.from))}</b> doit <b class="num">${eur(t.amount)}</b> à <b>${esc(name(t.to))}</b></span><span class="act"><button class="ghost" data-a="remind" data-i="${i}">Relancer</button><button class="ghost" data-a="paid" data-i="${i}">Remboursé</button></span></li>`).join('')}</ul>`:'<p class="empty">Tout le monde est à jour.</p>')+'</section>';
  const max=Math.max(1,...Object.values(b).map(Math.abs));
- h+=`<section><h2>Soldes</h2><ul class="bal">${mems().map(m=>{const v=b[m.id]||0;return `<li><span>${esc(m.name)}</span><span class="bar"><i class="${v>=0?'p':'q'}" style="width:${(Math.abs(v)/max*50).toFixed(1)}%"></i></span><span class="num ${v>0?'pos':v<0?'neg':''}">${v>0?'+':''}${eur(v)}</span></li>`}).join('')}</ul></section>`;
+ h+=`<section><h2>${isT(p)?'Soldes par appartement':'Soldes'}</h2><ul class="bal">${(isT(p)?units():mems()).map(m=>{const v=b[m.id]||0;return `<li><span>${esc(m.name)}</span><span class="bar"><i class="${v>=0?'p':'q'}" style="width:${(Math.abs(v)/max*50).toFixed(1)}%"></i></span><span class="num ${v>0?'pos':v<0?'neg':''}">${v>0?'+':''}${eur(v)}</span></li>`}).join('')}</ul></section>`;
  if(isT(p)){const lp=split(total,(cfg.lots||[]).map(l=>+l.tant||0));h+=`<section><h2>Part de chaque appartement</h2><table><thead><tr><th>Appartement</th><th class="r">Tantièmes</th><th class="r">Part</th></tr></thead><tbody>${(cfg.lots||[]).map((l,i)=>`<tr><td>${esc(l.name)}</td><td class="r num">${esc(l.tant)}</td><td class="r num">${eur(lp[i])}</td></tr>`).join('')}</tbody></table></section>`}
  const byC={};ex.forEach(e=>{const c=e.cat||'Autre';byC[c]=(byC[c]||0)+e.amount});const cs=Object.entries(byC).sort((a,c)=>c[1]-a[1]);
  if(cs.length)h+=`<section><h2>Par catégorie</h2><ul class="cats">${cs.map(([c,v])=>`<li><span>${esc(c)}</span><span class="bar1"><i style="width:${(v/cs[0][1]*100).toFixed(1)}%"></i></span><span class="num">${eur(v)}</span></li>`).join('')}</ul></section>`;
@@ -264,17 +271,17 @@ function ask(title,html,okLabel){return new Promise(res=>{$('#cfT').textContent=
  const done=v=>{d.close();$('#cfOk').onclick=$('#cfNo').onclick=null;d.onclose=null;res(v)};$('#cfOk').onclick=()=>done(true);$('#cfNo').onclick=()=>done(false);d.onclose=()=>res(false);d.showModal()})}
 
 function remind(items,p){const L=$('#rmL');
- L.innerHTML=items.map((it,i)=>{const m=mem(it.who),to=m?.email||'';const subject=`Comptes du hameau – ${eur(it.total)} à rembourser`;
+ L.innerHTML=items.map((it,i)=>{const ms=mem(it.who)?[mem(it.who)]:mems().filter(x=>x.lot===it.who),to=ms.map(x=>(x.email||'').trim()).filter(Boolean).join(', ');const subject=`Comptes du hameau – ${eur(it.total)} à rembourser`;
   const c=p==='bilan'?combo():null,det=c?`\n\nDétail de ton solde : dépenses du quotidien ${eur(c.bq[it.who]||0)}, charges aux tantièmes ${eur(c.bc[it.who]||0)}.`:'';
-  const body=`Salut ${m?.name||''},\n\nPetit rappel des comptes du hameau (${p==='charges'?'charges réparties aux tantièmes':p==='travaux'?'dépenses de travaux réparties aux tantièmes':p==='bilan'?'quotidien + charges aux tantièmes':'dépenses du quotidien'}) :\n${it.lines.map(t=>`– ${eur(t.amount)} à ${name(t.to)}`).join('\n')}${det}\n\nTotal : ${eur(it.total)}. Le détail est dans l’appli des comptes.\n\nMerci !\n${mem(me)?.name||''}`;
+  const body=`Salut ${name(it.who)},\n\nPetit rappel des comptes du hameau (${p==='charges'?'charges réparties aux tantièmes':p==='travaux'?'dépenses de travaux réparties aux tantièmes':p==='bilan'?'quotidien + charges aux tantièmes':'dépenses du quotidien'}) :\n${it.lines.map(t=>`– ${eur(t.amount)} à ${name(t.to)}`).join('\n')}${det}\n\nTotal : ${eur(it.total)}. Le détail est dans l’appli des comptes.\n\nMerci !\n${mem(me)?.name||''}`;
   it.subject=subject;it.body=body;
-  return `<div class="rmi"><b>${esc(m?.name||'')}</b><span class="sub">${to?`À : ${esc(to)}`:'Pas d’adresse e-mail : ajoute-la dans Réglages.'}</span><textarea readonly aria-label="Message">${esc(body)}</textarea><div class="btns"><button class="ghost" data-c="${i}">Copier le message</button>${to?`<a class="pri btn" href="mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}">Ouvrir dans ma messagerie</a>`:''}</div></div>`}).join('');
+  return `<div class="rmi"><b>${esc(name(it.who))}</b><span class="sub">${to?`À : ${esc(to)}`:'Pas d’adresse e-mail : ajoute-la dans Réglages.'}</span><textarea readonly aria-label="Message">${esc(body)}</textarea><div class="btns"><button class="ghost" data-c="${i}">Copier le message</button>${to?`<a class="pri btn" href="mailto:${to.split(', ').map(encodeURIComponent).join(',')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}">Ouvrir dans ma messagerie</a>`:''}</div></div>`}).join('');
  L.onclick=async e=>{const b=e.target.closest('[data-c]');if(!b)return;const it=items[+b.dataset.c];try{await navigator.clipboard.writeText(`Objet : ${it.subject}\n\n${it.body}`);b.textContent='Copié ✓'}catch(_){b.textContent='Sélectionne le texte et copie-le'}};
  $('#rm').showModal()}
 $('#rmClose').onclick=()=>$('#rm').close();
 function group(st){const g={};st.forEach(t=>{(g[t.from]??={who:t.from,lines:[],total:0});g[t.from].lines.push(t);g[t.from].total+=t.amount});return Object.values(g)}
 
-function csv(list){const ms=mems();const rows=[['Date','Page','Type','Intitulé','Catégorie','Montant','Payé par','Pour / à',...ms.map(m=>'Part '+m.name)]];
+function csv(list){const ms=[...mems(),...units()];const rows=[['Date','Page','Type','Intitulé','Catégorie','Montant','Payé par','Pour / à',...ms.map(m=>'Part '+m.name)]];
  const n=v=>(v/100).toFixed(2).replace('.',',');
  for(const e of sortE(list).reverse()){const s=e.kind==='transfer'?{}:shares(e);rows.push([e.date,PAGES[e.page]||'',e.kind==='transfer'?(e.note==='report'?'Report':'Remboursement'):'Dépense',e.title||'',e.cat||'',n(e.amount),name(e.payer),e.kind==='transfer'?name(e.to):(isT(e.page)?'Tantièmes':(e.parts||[]).map(name).join(' + ')),...ms.map(m=>s[m.id]?n(s[m.id]):'')])}
  return '﻿'+rows.map(r=>r.map(v=>{v=String(v??'');if(/^[=+\-@]/.test(v))v="'"+v;return /[";\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(';')).join('\r\n')}
@@ -282,8 +289,8 @@ async function exportCsv(list,fname){if(!list.length){toast('Rien à exporter');
  try{const u=URL.createObjectURL(new Blob([data],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=u;a.download=fname;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);return}catch(_){}
  try{await navigator.clipboard.writeText(data);toast('Export copié : colle-le dans un tableur')}catch(_){toast('Export impossible ici')}}
 
-async function doReset(p,label,carry){const list=current(p),b=balances(list),st=settle(b),old=per(p),np='p'+Date.now().toString(36)+p[0];
- await db.collection('archives').doc(old).set({page:p,period:old,label,closedAt:Date.now(),total:list.filter(e=>e.kind!=='transfer').reduce((a,e)=>a+e.amount,0),count:list.length,balances:b,names:Object.fromEntries(mems().map(m=>[m.id,m.name]))});
+async function doReset(p,label,carry){const list=current(p),b=balances(list,isT(p)),st=settle(b),old=per(p),np='p'+Date.now().toString(36)+p[0];
+ await db.collection('archives').doc(old).set({page:p,period:old,label,closedAt:Date.now(),total:list.filter(e=>e.kind!=='transfer').reduce((a,e)=>a+e.amount,0),count:list.length,balances:b,names:Object.fromEntries([...mems(),...(cfg.lots||[])].map(m=>[m.id,m.name]))});
  await db.doc('config/main').update({periods:{...(cfg.periods||{}),[p]:np}});
  if(carry)for(const t of st)await db.collection('expenses').doc().set({page:p,period:np,kind:'transfer',note:'report',payer:t.to,to:t.from,amount:t.amount,date:today(),createdAt:Date.now(),title:''})}
 
@@ -298,7 +305,7 @@ document.addEventListener('click',async ev=>{const rc=ev.target.closest('[data-r
  if(a==='csv')return exportCsv(current(view),`hameau-${view}-${today()}.csv`);
  if(a==='csvAll')return exportCsv(exps,`hameau-toutes-depenses-${today()}.csv`);
  if(a==='csvP'){const r=arch.find(x=>x.id===el.dataset.id);return exportCsv(exps.filter(e=>e.period===r.period&&e.page===r.page),`hameau-${r.page}-${r.id}.csv`)}
- if(a==='reset'){const p=view,st=settle(balances(current(p)));const lbl=`${PAGES[p]} · jusqu’au ${new Date().toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'})}`;
+ if(a==='reset'){const p=view,st=settle(balances(current(p),isT(p)));const lbl=`${PAGES[p]} · jusqu’au ${new Date().toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'})}`;
   const ok=await ask('Remettre à zéro ?',`<p>La période en cours est archivée (voir Historique) et la page ${esc(PAGES[p])} repart de zéro.</p><label>Nom de la période<input id="rsL" value="${esc(lbl)}"></label>${st.length?`<label class="chk"><input type="checkbox" id="rsC" checked>Reporter les ${st.length} dette${st.length>1?'s':''} non réglée${st.length>1?'s':''} dans la nouvelle période</label>`:''}`,'Remettre à zéro');
   if(!ok)return;try{await doReset(p,($('#rsL').value||lbl).trim(),!!$('#rsC')?.checked);toast('Période archivée, compteurs à zéro')}catch(x){toast(msg(x))}return}
  if(a==='addLot'){draft.lots.push({id:'l'+Date.now().toString(36),name:'',tant:0});setDirty=true;return drawSettings()}
