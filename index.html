@@ -36,7 +36,7 @@ nav a.on{color:#fff;border-color:var(--acc)}
 #status:empty{display:none}
 </style>
 <header><div class="wrap"><div class="top"><h1>Les comptes du hameau</h1><label class="mesel" id="meWrap" hidden>Je suis <select id="me"></select></label></div>
-<nav id="nav"><a href="#bilan" data-v="bilan">Bilan</a><a href="#quotidien" data-v="quotidien">Quotidien</a><a href="#charges" data-v="charges">Charges</a><a href="#historique" data-v="historique">Historique</a><a href="#reglages" data-v="reglages">Réglages</a></nav></div></header>
+<nav id="nav"><a href="#bilan" data-v="bilan">Bilan</a><a href="#quotidien" data-v="quotidien">Quotidien</a><a href="#charges" data-v="charges">Charges</a><a href="#travaux" data-v="travaux">Travaux</a><a href="#historique" data-v="historique">Historique</a><a href="#reglages" data-v="reglages">Réglages</a></nav></div></header>
 <p id="status"></p>
 
 <style>
@@ -123,8 +123,10 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const eur=c=>((c||0)/100).toLocaleString('fr-FR',{style:'currency',currency:'EUR'});
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const fdate=s=>{if(!s)return '';const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString('fr-FR',{day:'numeric',month:'short'})};
-const CATS={quotidien:['Courses','Repas','Matériaux','Outillage','Sorties','Autre'],charges:['Électricité','Eau','Assurance','Internet','Taxe foncière','Entretien','Autre']};
-const PAGES={quotidien:'Quotidien',charges:'Charges'};
+const CATS={quotidien:['Courses','Repas','Matériaux','Outillage','Sorties','Autre'],charges:['Électricité','Eau','Assurance','Internet','Taxe foncière','Entretien','Autre'],travaux:['Maçonnerie','Charpente / toiture','Électricité','Plomberie','Isolation','Menuiseries','Matériaux','Outillage / location','Artisans','Autre']};
+const PAGES={quotidien:'Quotidien',charges:'Charges',travaux:'Travaux'};
+const isT=p=>p==='charges'||p==='travaux';
+const per=p=>cfg?.periods?.[p]||'p-'+p+'-1';
 let db=null,assets=null,downloads=null,cfg=null,cfgLoaded=false,exps=[],arch=[];
 let view='quotidien',me='',editing=null,removeRc=false,lastSt=[],draft=null,setDirty=false;const openH=new Set();
 try{me=localStorage.getItem('hameau-me')||''}catch(e){}
@@ -139,7 +141,7 @@ const msg=e=>e?.code==='42501'||/row-level security/i.test(e?.message||'')?'Acc�
 function split(total,w){const W=w.reduce((a,b)=>a+b,0);if(!W||!w.length)return w.map(()=>0);const raw=w.map(x=>total*x/W),out=raw.map(Math.floor);let r=total-out.reduce((a,b)=>a+b,0);const ord=raw.map((x,i)=>[x-Math.floor(x),i]).sort((a,b)=>b[0]-a[0]);for(let k=0;r>0;k++,r--)out[ord[k%ord.length][1]]++;return out}
 function lotShares(total){const lots=(cfg?.lots||[]).filter(l=>mems().some(m=>m.lot===l.id));const lp=split(total,lots.map(l=>+l.tant||0));return lots.map((l,i)=>({lot:l,amt:lp[i]}))}
 function shares(e){const m={};
- if(e.page==='charges'){for(const {lot,amt} of lotShares(e.amount)){const ms=mems().filter(x=>x.lot===lot.id);split(amt,ms.map(()=>1)).forEach((c,j)=>m[ms[j].id]=(m[ms[j].id]||0)+c)}}
+ if(isT(e.page)){for(const {lot,amt} of lotShares(e.amount)){const ms=mems().filter(x=>x.lot===lot.id);split(amt,ms.map(()=>1)).forEach((c,j)=>m[ms[j].id]=(m[ms[j].id]||0)+c)}}
  else{const ids=(e.parts&&e.parts.length?e.parts:mems().map(x=>x.id));split(e.amount,ids.map(()=>1)).forEach((c,j)=>m[ids[j]]=(m[ids[j]]||0)+c)}
  return m}
 function balances(list){const b={};mems().forEach(m=>b[m.id]=0);
@@ -149,7 +151,7 @@ function settle(b){const cr=[],dt=[];for(const k in b){if(b[k]>0)cr.push([k,b[k]
  cr.sort((a,c)=>c[1]-a[1]);dt.sort((a,c)=>c[1]-a[1]);const out=[];let i=0,j=0;
  while(i<dt.length&&j<cr.length){const x=Math.min(dt[i][1],cr[j][1]);if(x>0)out.push({from:dt[i][0],to:cr[j][0],amount:x});dt[i][1]-=x;cr[j][1]-=x;if(!dt[i][1])i++;if(!cr[j][1])j++}
  return out}
-const current=p=>exps.filter(e=>e.page===p&&e.period===cfg?.periods?.[p]);
+const current=p=>exps.filter(e=>e.page===p&&e.period===per(p));
 const sortE=l=>[...l].sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.createdAt||0)-(a.createdAt||0));
 
 function render(){document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===view));
@@ -173,7 +175,7 @@ function renderBilan(){const {bq,bc,bt}=combo(),st=settle(bt);lastSt=st;const sq
  else h+='<div><p class="lab">Bilan des deux pages</p><p class="sub">Choisis ton prénom en haut (« Je suis ») pour voir combien tu dois au total.</p></div>';
  h+='</section>';
  h+=`<section><div class="sh"><h2>Qui doit quoi, au total</h2>${st.length?'<button class="ghost" data-a="remindAll">Relancer tout le monde</button>':''}</div>`+
- (st.length?`<ul class="rows">${st.map((t,i)=>`<li class="tr"><span><b>${esc(name(t.from))}</b> doit <b class="num">${eur(t.amount)}</b> à <b>${esc(name(t.to))}</b></span><span class="act"><button class="ghost" data-a="remind" data-i="${i}">Relancer</button><button class="ghost" data-a="paid" data-i="${i}">Remboursé</button></span></li>`).join('')}</ul><p class="sub">Un seul virement par personne couvre à la fois le quotidien et les charges. Un remboursement enregistré ici est réparti automatiquement entre les deux pages.</p>`:'<p class="empty">Tout le monde est à jour.</p>')+'</section>';
+ (st.length?`<ul class="rows">${st.map((t,i)=>`<li class="tr"><span><b>${esc(name(t.from))}</b> doit <b class="num">${eur(t.amount)}</b> à <b>${esc(name(t.to))}</b></span><span class="act"><button class="ghost" data-a="remind" data-i="${i}">Relancer</button><button class="ghost" data-a="paid" data-i="${i}">Remboursé</button></span></li>`).join('')}</ul><p class="sub">Les travaux sont à part : voir la page <a href="#travaux">Travaux</a>. Un seul virement par personne couvre à la fois le quotidien et les charges. Un remboursement enregistré ici est réparti automatiquement entre les deux pages.</p>`:'<p class="empty">Tout le monde est à jour.</p>')+'</section>';
  h+=`<section><h2>Soldes de chacun</h2><div class="scroll"><table><thead><tr><th>Personne</th><th class="r">Quotidien</th><th class="r">Charges</th><th class="r">Total</th></tr></thead><tbody>${mems().map(m=>`<tr${m.id===me?' class="tot"':''}><td>${esc(m.name)}</td><td class="r">${sg(bq[m.id]||0)}</td><td class="r">${sg(bc[m.id]||0)}</td><td class="r"><b>${sg(bt[m.id]||0)}</b></td></tr>`).join('')}</tbody></table></div><p class="sub">Positif : on lui doit de l’argent. Négatif : il ou elle doit de l’argent.</p></section>`;
  h+='<section class="foot"><button class="ghost" data-a="csvBoth">Exporter les deux pages (CSV)</button></section>';
  $('#view').innerHTML=h}
@@ -184,14 +186,14 @@ async function payBoth(t){const {bq,bc}=combo(),alloc={quotidien:0,charges:0};le
 
 function renderPage(p){const list=current(p),ex=list.filter(e=>e.kind!=='transfer');const total=ex.reduce((a,e)=>a+e.amount,0);const b=balances(list),st=settle(b);lastSt=st;
  const mine=me&&mem(me)?b[me]||0:null;
- const rule=p==='charges'?`Réparti selon les tantièmes (sur ${totT()}), puis à parts égales dans chaque appartement.`:'Partagé à parts égales entre les personnes cochées.';
- let h=`<section class="sum"><div><p class="lab">${p==='charges'?'Charges de la période':'Dépenses de la période'}</p><p class="big num">${eur(total)}</p><p class="sub">${ex.length} dépense${ex.length>1?'s':''} · ${rule}</p></div>`+
- (mine!==null?`<div class="mine"><p class="lab">Ton solde</p><p class="big num ${mine>0?'pos':mine<0?'neg':''}">${mine>0?'+':''}${eur(mine)}</p><p class="sub">${mine>0?'On te doit de l’argent':mine<0?'Tu dois de l’argent':'Tu es à jour'}</p><p class="sub"><a href="#bilan">Avec ${p==='charges'?'le quotidien':'les charges'}, ton total : <b class="num">${(()=>{const t=combo().bt[me]||0;return (t>0?'+':'')+eur(t)})()}</b></a></p></div>`:'<div class="mine"><p class="lab">Ton solde</p><p class="sub">Choisis ton prénom en haut (« Je suis ») pour voir ton solde.</p></div>')+'</section>';
+ const rule=isT(p)?`Réparti selon les tantièmes (sur ${totT()}), puis à parts égales dans chaque appartement.`:'Partagé à parts égales entre les personnes cochées.';
+ let h=`<section class="sum"><div><p class="lab">${p==='charges'?'Charges de la période':p==='travaux'?'Travaux de la période':'Dépenses de la période'}</p><p class="big num">${eur(total)}</p><p class="sub">${ex.length} dépense${ex.length>1?'s':''} · ${rule}</p></div>`+
+ (mine!==null?`<div class="mine"><p class="lab">Ton solde</p><p class="big num ${mine>0?'pos':mine<0?'neg':''}">${mine>0?'+':''}${eur(mine)}</p><p class="sub">${mine>0?'On te doit de l’argent':mine<0?'Tu dois de l’argent':'Tu es à jour'}</p>${p==='travaux'?'<p class="sub">Les travaux ne sont pas comptés dans le Bilan.</p>':`<p class="sub"><a href="#bilan">Avec ${p==='charges'?'le quotidien':'les charges'}, ton total : <b class="num">${(()=>{const t=combo().bt[me]||0;return (t>0?'+':'')+eur(t)})()}</b></a></p>`}</div>`:'<div class="mine"><p class="lab">Ton solde</p><p class="sub">Choisis ton prénom en haut (« Je suis ») pour voir ton solde.</p></div>')+'</section>';
  h+=`<section><div class="sh"><h2>Qui doit quoi</h2>${st.length?'<button class="ghost" data-a="remindAll">Relancer tout le monde</button>':''}</div>`+
  (st.length?`<ul class="rows">${st.map((t,i)=>`<li class="tr"><span><b>${esc(name(t.from))}</b> doit <b class="num">${eur(t.amount)}</b> à <b>${esc(name(t.to))}</b></span><span class="act"><button class="ghost" data-a="remind" data-i="${i}">Relancer</button><button class="ghost" data-a="paid" data-i="${i}">Remboursé</button></span></li>`).join('')}</ul>`:'<p class="empty">Tout le monde est à jour.</p>')+'</section>';
  const max=Math.max(1,...Object.values(b).map(Math.abs));
  h+=`<section><h2>Soldes</h2><ul class="bal">${mems().map(m=>{const v=b[m.id]||0;return `<li><span>${esc(m.name)}</span><span class="bar"><i class="${v>=0?'p':'q'}" style="width:${(Math.abs(v)/max*50).toFixed(1)}%"></i></span><span class="num ${v>0?'pos':v<0?'neg':''}">${v>0?'+':''}${eur(v)}</span></li>`}).join('')}</ul></section>`;
- if(p==='charges'){const lp=split(total,(cfg.lots||[]).map(l=>+l.tant||0));h+=`<section><h2>Part de chaque appartement</h2><table><thead><tr><th>Appartement</th><th class="r">Tantièmes</th><th class="r">Part</th></tr></thead><tbody>${(cfg.lots||[]).map((l,i)=>`<tr><td>${esc(l.name)}</td><td class="r num">${esc(l.tant)}</td><td class="r num">${eur(lp[i])}</td></tr>`).join('')}</tbody></table></section>`}
+ if(isT(p)){const lp=split(total,(cfg.lots||[]).map(l=>+l.tant||0));h+=`<section><h2>Part de chaque appartement</h2><table><thead><tr><th>Appartement</th><th class="r">Tantièmes</th><th class="r">Part</th></tr></thead><tbody>${(cfg.lots||[]).map((l,i)=>`<tr><td>${esc(l.name)}</td><td class="r num">${esc(l.tant)}</td><td class="r num">${eur(lp[i])}</td></tr>`).join('')}</tbody></table></section>`}
  const byC={};ex.forEach(e=>{const c=e.cat||'Autre';byC[c]=(byC[c]||0)+e.amount});const cs=Object.entries(byC).sort((a,c)=>c[1]-a[1]);
  if(cs.length)h+=`<section><h2>Par catégorie</h2><ul class="cats">${cs.map(([c,v])=>`<li><span>${esc(c)}</span><span class="bar1"><i style="width:${(v/cs[0][1]*100).toFixed(1)}%"></i></span><span class="num">${eur(v)}</span></li>`).join('')}</ul></section>`;
  const s=sortE(list);
@@ -225,7 +227,7 @@ function fillMe(){const s=$('#me');$('#meWrap').hidden=!cfg;if(!cfg)return;s.inn
 $('#me').addEventListener('change',e=>{me=e.target.value;try{localStorage.setItem('hameau-me',me)}catch(_){}render()});
 
 function openExp(p,e){editing=e||null;removeRc=false;const f=$('#ef').elements;const pg=e?.page||p;
- $('#efT').textContent=(e?'Modifier':'Nouvelle')+(pg==='charges'?' charge':' dépense');
+ $('#efT').textContent=(e?'Modifier':'Nouvelle')+(pg==='charges'?' charge':pg==='travaux'?' dépense de travaux':' dépense');
  f.title.value=e?.title||'';f.amount.value=e?String((e.amount/100).toFixed(2)).replace('.',','):'';f.date.value=e?.date||today();f.file.value='';
  f.payer.innerHTML=mems().map(m=>`<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('');f.payer.value=e?.payer||(mem(me)?me:mems()[0]?.id||'');
  f.cat.innerHTML=CATS[pg].map(c=>`<option>${esc(c)}</option>`).join('');f.cat.value=e?.cat||CATS[pg][0];
@@ -235,8 +237,8 @@ function openExp(p,e){editing=e||null;removeRc=false;const f=$('#ef').elements;c
  $('#efDel').hidden=!e;$('#efErr').textContent='';$('#ef').dataset.p=pg;hint();$('#dlg').showModal()}
 function amt(){return Math.round(parseFloat(($('#ef').elements.amount.value||'').replace(/\s/g,'').replace(',','.'))*100)}
 function hint(){const p=$('#ef').dataset.p,a=amt(),h=$('#chHint');
- if(!(a>0)){h.textContent=p==='charges'?'La charge sera répartie selon les tantièmes.':'';return}
- if(p==='charges')h.textContent=lotShares(a).map(x=>`${x.lot.name} ${eur(x.amt)}`).join(' · ');
+ if(!(a>0)){h.textContent=isT(p)?'La dépense sera répartie selon les tantièmes.':'';return}
+ if(isT(p))h.textContent=lotShares(a).map(x=>`${x.lot.name} ${eur(x.amt)}`).join(' · ');
  else{const n=document.querySelectorAll('#parts input:checked').length;h.textContent=n?`${eur(Math.round(a/n))} environ par personne (${n} pers.)`:''}}
 $('#ef').addEventListener('input',hint);
 $('#allP').onclick=()=>{document.querySelectorAll('#parts input').forEach(i=>i.checked=true);hint()};
@@ -252,7 +254,7 @@ $('#ef').addEventListener('submit',async ev=>{ev.preventDefault();const f=ev.tar
  const ok=$('#efOk');ok.disabled=true;er.textContent='';
  try{let receipt=removeRc?null:(editing?.receipt||null);const file=f.file.files[0];
   if(file){if(!assets)throw{message:'L’envoi de photos n’est pas disponible pour toi ici.'};ok.textContent='Envoi de la photo…';const r=await assets.upload(await shrink(file));receipt=r.id}
-  const data={page:p,period:editing?.period||cfg.periods[p],kind:'expense',title:f.title.value.trim(),amount:a,payer:f.payer.value,date:f.date.value||today(),cat:f.cat.value,parts,receipt,createdAt:editing?.createdAt||Date.now(),by:me||''};
+  const data={page:p,period:editing?.period||per(p),kind:'expense',title:f.title.value.trim(),amount:a,payer:f.payer.value,date:f.date.value||today(),cat:f.cat.value,parts,receipt,createdAt:editing?.createdAt||Date.now(),by:me||''};
   await (editing?db.collection('expenses').doc(editing.id):db.collection('expenses').doc()).set(data);
   $('#dlg').close();toast(editing?'Dépense modifiée':'Dépense ajoutée')}
  catch(e){er.textContent=msg(e)}finally{ok.disabled=false;ok.textContent='Enregistrer'}});
@@ -264,7 +266,7 @@ function ask(title,html,okLabel){return new Promise(res=>{$('#cfT').textContent=
 function remind(items,p){const L=$('#rmL');
  L.innerHTML=items.map((it,i)=>{const m=mem(it.who),to=m?.email||'';const subject=`Comptes du hameau – ${eur(it.total)} à rembourser`;
   const c=p==='bilan'?combo():null,det=c?`\n\nDétail de ton solde : dépenses du quotidien ${eur(c.bq[it.who]||0)}, charges aux tantièmes ${eur(c.bc[it.who]||0)}.`:'';
-  const body=`Salut ${m?.name||''},\n\nPetit rappel des comptes du hameau (${p==='charges'?'charges réparties aux tantièmes':p==='bilan'?'quotidien + charges aux tantièmes':'dépenses du quotidien'}) :\n${it.lines.map(t=>`– ${eur(t.amount)} à ${name(t.to)}`).join('\n')}${det}\n\nTotal : ${eur(it.total)}. Le détail est dans l’appli des comptes.\n\nMerci !\n${mem(me)?.name||''}`;
+  const body=`Salut ${m?.name||''},\n\nPetit rappel des comptes du hameau (${p==='charges'?'charges réparties aux tantièmes':p==='travaux'?'dépenses de travaux réparties aux tantièmes':p==='bilan'?'quotidien + charges aux tantièmes':'dépenses du quotidien'}) :\n${it.lines.map(t=>`– ${eur(t.amount)} à ${name(t.to)}`).join('\n')}${det}\n\nTotal : ${eur(it.total)}. Le détail est dans l’appli des comptes.\n\nMerci !\n${mem(me)?.name||''}`;
   it.subject=subject;it.body=body;
   return `<div class="rmi"><b>${esc(m?.name||'')}</b><span class="sub">${to?`À : ${esc(to)}`:'Pas d’adresse e-mail : ajoute-la dans Réglages.'}</span><textarea readonly aria-label="Message">${esc(body)}</textarea><div class="btns"><button class="ghost" data-c="${i}">Copier le message</button>${to?`<a class="pri btn" href="mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}">Ouvrir dans ma messagerie</a>`:''}</div></div>`}).join('');
  L.onclick=async e=>{const b=e.target.closest('[data-c]');if(!b)return;const it=items[+b.dataset.c];try{await navigator.clipboard.writeText(`Objet : ${it.subject}\n\n${it.body}`);b.textContent='Copié ✓'}catch(_){b.textContent='Sélectionne le texte et copie-le'}};
@@ -274,15 +276,15 @@ function group(st){const g={};st.forEach(t=>{(g[t.from]??={who:t.from,lines:[],t
 
 function csv(list){const ms=mems();const rows=[['Date','Page','Type','Intitulé','Catégorie','Montant','Payé par','Pour / à',...ms.map(m=>'Part '+m.name)]];
  const n=v=>(v/100).toFixed(2).replace('.',',');
- for(const e of sortE(list).reverse()){const s=e.kind==='transfer'?{}:shares(e);rows.push([e.date,PAGES[e.page]||'',e.kind==='transfer'?(e.note==='report'?'Report':'Remboursement'):'Dépense',e.title||'',e.cat||'',n(e.amount),name(e.payer),e.kind==='transfer'?name(e.to):(e.page==='charges'?'Tantièmes':(e.parts||[]).map(name).join(' + ')),...ms.map(m=>s[m.id]?n(s[m.id]):'')])}
+ for(const e of sortE(list).reverse()){const s=e.kind==='transfer'?{}:shares(e);rows.push([e.date,PAGES[e.page]||'',e.kind==='transfer'?(e.note==='report'?'Report':'Remboursement'):'Dépense',e.title||'',e.cat||'',n(e.amount),name(e.payer),e.kind==='transfer'?name(e.to):(isT(e.page)?'Tantièmes':(e.parts||[]).map(name).join(' + ')),...ms.map(m=>s[m.id]?n(s[m.id]):'')])}
  return '﻿'+rows.map(r=>r.map(v=>{v=String(v??'');if(/^[=+\-@]/.test(v))v="'"+v;return /[";\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(';')).join('\r\n')}
 async function exportCsv(list,fname){if(!list.length){toast('Rien à exporter');return}const data=csv(list);
  try{const u=URL.createObjectURL(new Blob([data],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=u;a.download=fname;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);return}catch(_){}
  try{await navigator.clipboard.writeText(data);toast('Export copié : colle-le dans un tableur')}catch(_){toast('Export impossible ici')}}
 
-async function doReset(p,label,carry){const list=current(p),b=balances(list),st=settle(b),old=cfg.periods[p],np='p'+Date.now().toString(36)+p[0];
+async function doReset(p,label,carry){const list=current(p),b=balances(list),st=settle(b),old=per(p),np='p'+Date.now().toString(36)+p[0];
  await db.collection('archives').doc(old).set({page:p,period:old,label,closedAt:Date.now(),total:list.filter(e=>e.kind!=='transfer').reduce((a,e)=>a+e.amount,0),count:list.length,balances:b,names:Object.fromEntries(mems().map(m=>[m.id,m.name]))});
- await db.doc('config/main').update({periods:{...cfg.periods,[p]:np}});
+ await db.doc('config/main').update({periods:{...(cfg.periods||{}),[p]:np}});
  if(carry)for(const t of st)await db.collection('expenses').doc().set({page:p,period:np,kind:'transfer',note:'report',payer:t.to,to:t.from,amount:t.amount,date:today(),createdAt:Date.now(),title:''})}
 
 document.addEventListener('click',async ev=>{const rc=ev.target.closest('[data-rc]');if(rc){ev.stopPropagation();const w=window.open('','_blank');const {data,error}=await sb.storage.from('tickets').createSignedUrl(rc.dataset.rc,600);if(error||!data){w&&w.close();toast('Ticket introuvable');return}if(w)w.location=data.signedUrl;else location.href=data.signedUrl;return}if(ev.target.closest('a'))return;const el=ev.target.closest('[data-a]');if(!el)return;const a=el.dataset.a,i=+el.dataset.i;
@@ -291,7 +293,7 @@ document.addEventListener('click',async ev=>{const rc=ev.target.closest('[data-r
  if(a==='remindAll')return remind(group(lastSt),view);
  if(a==='logout'){await sb.auth.signOut();location.reload();return}
  if(a==='csvBoth')return exportCsv([...current('quotidien'),...current('charges')],`hameau-bilan-${today()}.csv`);
- if(a==='paid'){const t=lastSt[i];if(await ask('Enregistrer le remboursement ?',`<p>${esc(name(t.from))} a remboursé <b>${eur(t.amount)}</b> à ${esc(name(t.to))}.</p>`,'Enregistrer')){try{if(view==='bilan'){await payBoth(t);toast('Remboursement enregistré sur les deux pages');return}await db.collection('expenses').doc().set({page:view,period:cfg.periods[view],kind:'transfer',note:'remb',payer:t.from,to:t.to,amount:t.amount,date:today(),createdAt:Date.now(),title:''});toast('Remboursement enregistré')}catch(x){toast(msg(x))}}return}
+ if(a==='paid'){const t=lastSt[i];if(await ask('Enregistrer le remboursement ?',`<p>${esc(name(t.from))} a remboursé <b>${eur(t.amount)}</b> à ${esc(name(t.to))}.</p>`,'Enregistrer')){try{if(view==='bilan'){await payBoth(t);toast('Remboursement enregistré sur les deux pages');return}await db.collection('expenses').doc().set({page:view,period:per(view),kind:'transfer',note:'remb',payer:t.from,to:t.to,amount:t.amount,date:today(),createdAt:Date.now(),title:''});toast('Remboursement enregistré')}catch(x){toast(msg(x))}}return}
  if(a==='del'){if(await ask('Supprimer cette ligne ?','<p>Les soldes seront recalculés.</p>','Supprimer')){try{await db.collection('expenses').doc(el.dataset.id).delete()}catch(x){toast(msg(x))}}return}
  if(a==='csv')return exportCsv(current(view),`hameau-${view}-${today()}.csv`);
  if(a==='csvAll')return exportCsv(exps,`hameau-toutes-depenses-${today()}.csv`);
@@ -316,7 +318,7 @@ $('#view').addEventListener('change',e=>{if(e.target.dataset.k==='m.lot'){draft.
 $('#view').addEventListener('toggle',e=>{const d=e.target;if(d.dataset?.p){d.open?openH.add(d.dataset.p):openH.delete(d.dataset.p)}},true);
 $('#fab').onclick=()=>openExp(view);
 
-function route(){const h=location.hash.slice(1);view=['bilan','quotidien','charges','historique','reglages'].includes(h)?h:'bilan';if(view!=='reglages'){setDirty=false;draft=null}render()}
+function route(){const h=location.hash.slice(1);view=['bilan','quotidien','charges','travaux','historique','reglages'].includes(h)?h:'bilan';if(view!=='reglages'){setDirty=false;draft=null}render()}
 addEventListener('hashchange',route);route();
 
 const CFG=window.HAMEAU||{};
