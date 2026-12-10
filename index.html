@@ -35,9 +35,15 @@ nav a{flex:none;color:#c6d1d6;text-decoration:none;padding:12px 14px;border-bott
 nav a.on{color:#fff;border-color:var(--acc)}
 #status{margin:0;padding:0 16px;font-size:14px;color:var(--neg);text-align:center}
 #status:empty{display:none}
+.bar1.warn i{background:#e8893a}.bar1.over i{background:var(--neg)}table.bud td{vertical-align:middle}table.bud small{display:block;font-size:12px}table.bud .bar1{display:block;min-width:90px}
+.call h3,section h3{margin:0;font-size:18px}.rows li.me{background:var(--soft);border-radius:10px;padding-left:8px;padding-right:8px}.call .rows li{display:grid;grid-template-columns:minmax(0,1fr) 7.5em minmax(190px,auto);align-items:center}.call .rows .num{text-align:right}.call .act{justify-content:flex-end;align-items:center}
+@media(max-width:600px){.call .rows li{grid-template-columns:minmax(0,1fr) auto}.call .rows .act{grid-column:1/-1;justify-content:flex-start}}.ok{color:var(--pos);font-weight:600;font-size:14px}
+.vopts{list-style:none;margin:10px 0;padding:0;display:grid;gap:10px}.vopts li{display:grid;grid-template-columns:minmax(120px,220px) minmax(0,1fr);gap:4px 12px;align-items:center}.vopts li .num{grid-column:2;font-size:13px;color:var(--mute)}.vopts li .bar1{grid-column:2;grid-row:1}.vopts button{justify-content:flex-start;text-align:left}
+@media(max-width:600px){.vopts li{grid-template-columns:minmax(0,1fr)}.vopts li .bar1,.vopts li .num{grid-column:1;grid-row:auto}}
+details summary{cursor:pointer;padding:6px 0}
 </style>
 <header><div class="wrap"><div class="top"><h1>Les comptes du hameau</h1><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span id="newsMount"></span><a href="https://scep-sidi.github.io/chantier-hameau/" style="color:#fff;opacity:.85;font-size:14px">Le chantier →</a><label class="mesel" id="meWrap" hidden>Je suis <select id="me"></select></label></div></div>
-<nav id="nav"><a href="#bilan" data-v="bilan">Bilan</a><a href="#quotidien" data-v="quotidien">Quotidien</a><a href="#charges" data-v="charges">Charges</a><a href="#travaux" data-v="travaux">Travaux</a><a href="#historique" data-v="historique">Historique</a><a href="#reglages" data-v="reglages">Réglages</a></nav></div></header>
+<nav id="nav"><a href="#bilan" data-v="bilan">Bilan</a><a href="#quotidien" data-v="quotidien">Quotidien</a><a href="#charges" data-v="charges">Charges</a><a href="#travaux" data-v="travaux">Travaux</a><a href="#budget" data-v="budget">Budget</a><a href="#appels" data-v="appels">Appels de fonds</a><a href="#votes" data-v="votes">Votes</a><a href="#outils" data-v="outils">Outils</a><a href="#historique" data-v="historique">Historique</a><a href="#reglages" data-v="reglages">Réglages</a></nav></div></header>
 <p id="status"></p>
 
 <style>
@@ -168,6 +174,7 @@ function render(){document.querySelectorAll('nav a').forEach(a=>a.classList.togg
  if(!cfg){$('#view').innerHTML='<section><h2>Pas encore configuré</h2><p>Ajoute les appartements, les tantièmes et les personnes dans <a href="#reglages">Réglages</a>.</p></section>';return}
  if(view==='historique')return renderHistory();
  if(view==='bilan')return renderBilan();
+ if(view==='budget')return renderBudget();if(view==='appels')return renderCalls();if(view==='votes')return renderVotes();if(view==='outils')return renderTools();
  renderPage(view)}
 
 function pstats(list,byLot){const o={},g=k=>o[byLot?lotOf(k):k]??={paid:0,share:0};for(const e of list){if(e.kind==='transfer')continue;g(e.payer).paid+=e.amount;const s=shares(e);for(const k in s)g(k).share+=s[k]}return o}
@@ -183,7 +190,7 @@ function renderBilan(){const {bq,bc,bt}=combo(),st=settle(bt);lastSt=st;const sq
  h+=`<section><div class="sh"><h2>Qui doit quoi, au total</h2>${st.length?'<button class="ghost" data-a="remindAll">Relancer tout le monde</button>':''}</div>`+
  (st.length?`<ul class="rows">${st.map((t,i)=>`<li class="tr"><span><b>${esc(name(t.from))}</b> doit <b class="num">${eur(t.amount)}</b> à <b>${esc(name(t.to))}</b></span><span class="act"><button class="ghost" data-a="remind" data-i="${i}">Relancer</button><button class="ghost" data-a="paid" data-i="${i}">Remboursé</button></span></li>`).join('')}</ul><p class="sub">Les travaux sont à part : voir la page <a href="#travaux">Travaux</a>. Dans le Bilan, chaque appartement compte pour un : les dépenses du quotidien d’un couple sont additionnées. Un seul virement par appartement couvre à la fois le quotidien et les charges. Un remboursement enregistré ici est réparti automatiquement entre les deux pages.</p>`:'<p class="empty">Tout le monde est à jour.</p>')+'</section>';
  h+=`<section><h2>Soldes par appartement</h2><div class="scroll"><table><thead><tr><th>Appartement</th><th class="r">Quotidien</th><th class="r">Charges</th><th class="r">Total</th></tr></thead><tbody>${units().map(m=>`<tr${m.id===u?' class="tot"':''}><td>${esc(m.name)}</td><td class="r">${sg(bq[m.id]||0)}</td><td class="r">${sg(bc[m.id]||0)}</td><td class="r"><b>${sg(bt[m.id]||0)}</b></td></tr>`).join('')}</tbody></table></div><p class="sub">Positif : on lui doit de l’argent. Négatif : il ou elle doit de l’argent.</p></section>`;
- h+='<section class="foot"><button class="ghost" data-a="csvBoth">Exporter les deux pages (CSV)</button></section>';
+ h+=`<section class="foot"><button class="ghost" data-a="csvBoth">Exporter les deux pages (CSV)</button> <button class="ghost" data-a="remSet">Rappels automatiques : ${rems?.on===false?'désactivés':'dès '+eur(rems?.min||5000)+' dus depuis '+(rems?.days||14)+' jours'}</button></section>`;
  $('#view').innerHTML=h}
 async function payBoth(t){const {bq,bc}=combo(),alloc={quotidien:0,charges:0};let rest=t.amount;
  for(const [p,b] of [['quotidien',bq],['charges',bc]]){const x=Math.max(0,Math.min(rest,-(b[t.from]||0),b[t.to]||0));alloc[p]+=x;rest-=x}
@@ -298,6 +305,7 @@ async function doReset(p,label,carry){const list=current(p),b=balances(list,isT(
  if(carry)for(const t of st)await db.collection('expenses').doc().set({page:p,period:np,kind:'transfer',note:'report',payer:t.to,to:t.from,amount:t.amount,date:today(),createdAt:Date.now(),title:''})}
 
 document.addEventListener('click',async ev=>{const rc=ev.target.closest('[data-rc]');if(rc){ev.stopPropagation();const w=window.open('','_blank');const {data,error}=await sb.storage.from('tickets').createSignedUrl(rc.dataset.rc,600);if(error||!data){w&&w.close();toast('Ticket introuvable');return}if(w)w.location=data.signedUrl;else location.href=data.signedUrl;return}if(ev.target.closest('a'))return;const el=ev.target.closest('[data-a]');if(!el)return;const a=el.dataset.a,i=+el.dataset.i;
+ if(ARGENT.has(a)){try{await argentClick(a,el)}catch(x){toast(msg(x))}return}
  if(a==='edit')return openExp(view,exps.find(e=>e.id===el.dataset.id));
  if(a==='remind')return remind(group([lastSt[i]]),view);
  if(a==='remindAll')return remind(group(lastSt),view);
@@ -328,12 +336,124 @@ $('#view').addEventListener('change',e=>{if(e.target.dataset.k==='m.lot'){draft.
 $('#view').addEventListener('toggle',e=>{const d=e.target;if(d.dataset?.p){d.open?openH.add(d.dataset.p):openH.delete(d.dataset.p)}},true);
 $('#fab').onclick=()=>openExp(view);
 
-function route(){const h=location.hash.slice(1);view=['bilan','quotidien','charges','travaux','historique','reglages'].includes(h)?h:'bilan';if(view!=='reglages'){setDirty=false;draft=null}render()}
+// ===== Argent : budget, appels de fonds, votes, outillage, rappels =====
+let budget=null,calls=[],votes=[],vans=[],tools=[],rems=null,budEdit=false,remDone=false;
+const BUD0={'Electricité':2000000,'Plomberie':1000000,'Toiture':1000000,'Ouvertures':1500000,'Chappes':1500000,'Outillage/imprévus':1000000,'Cloisons/Isolation/Peinture':2200000,'Echaffaudage':120000,'Livraisons/Bouffe':200000,'Fenêtres':1600000,'Administratif/autre tricount':500000,'Facade':0};
+const cents=v=>{const x=parseFloat(String(v??'').replace(/\s|€/g,'').replace(',','.'));return isFinite(x)?Math.round(x*100):NaN};
+const e2=c=>((c||0)/100).toFixed(2).replace('.',',').replace(/,00$/,'');
+const travAll=()=>exps.filter(e=>e.page==='travaux'&&e.kind!=='transfer');
+const budLines=()=>budget?.lines||BUD0;
+const spentBy=()=>{const s={};for(const e of travAll())s[e.cat||'Autre']=(s[e.cat||'Autre']||0)+e.amount;return s};
+const fd=s=>s?new Date(s).toLocaleDateString('fr-FR',{day:'numeric',month:'short',year:'numeric'}):'';
+const memOpts=(sel,extra)=>(extra||'')+mems().map(m=>`<option value="${m.id}"${m.id===sel?' selected':''}>${esc(m.name)}</option>`).join('');
+const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+
+function renderBudget(){const L=budLines(),S=spentBy(),cats=[...new Set([...Object.keys(L),...Object.keys(S)])];
+ let tp=0,ts=0;const rows=cats.map(c=>{const p=L[c]||0,s=S[c]||0;tp+=p;ts+=s;const q=p?Math.round(s*100/p):(s?999:0);return {c,p,s,q}});
+ const warn=rows.filter(r=>r.s&&r.q>=90);
+ let h=`<section class="sum"><div><p class="lab">Travaux dépensés / prévus</p><p class="big num">${eur(ts)}</p><p class="sub">sur ${eur(tp)} prévus · reste ${eur(tp-ts)} (${tp?Math.round(ts*100/tp):0} % utilisé)</p></div><div class="mine"><p class="lab">Alertes</p>${warn.length?`<ul class="det">${warn.map(r=>`<li><span>${esc(r.c)}</span><span class="sub">${r.p?r.q+' %':'pas de budget'}</span><span class="num ${r.q>=100?'neg':''}">${r.q>=100?'dépassé de '+eur(r.s-r.p):'reste '+eur(r.p-r.s)}</span></li>`).join('')}</ul>`:'<p class="sub">Aucun poste au-dessus de 90 % de son budget.</p>'}</div></section>`;
+ h+=`<section><div class="sh"><h2>Budget par poste</h2>${budEdit?`<span class="act"><button class="ghost" data-a="budCancel">Annuler</button><button class="pri" data-a="budSave">Enregistrer</button></span>`:'<button class="ghost" data-a="budEdit">Modifier les montants prévus</button>'}</div>
+ <div class="scroll"><table class="bud"><thead><tr><th>Poste</th><th class="r">Prévu</th><th class="r">Dépensé</th><th class="r">Reste</th><th>Avancement</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.c)}</td><td class="r">${budEdit?`<input class="nb" data-bud="${esc(r.c)}" inputmode="decimal" value="${e2(r.p)}" aria-label="Budget ${esc(r.c)}">`:`<span class="num">${eur(r.p)}</span>`}</td><td class="r num">${eur(r.s)}</td><td class="r">${sg(r.p-r.s)}</td><td><span class="bar1 ${r.q>=100?'over':r.q>=90?'warn':''}"><i style="width:${Math.min(100,r.q)}%"></i></span><small class="sub">${r.p?r.q+' %':r.s?'hors budget':'–'}</small></td></tr>`).join('')}<tr class="tot"><td><b>Total</b></td><td class="r num"><b>${eur(tp)}</b></td><td class="r num"><b>${eur(ts)}</b></td><td class="r">${sg(tp-ts)}</td><td></td></tr></tbody></table></div>
+ <p class="sub">Compte toutes les dépenses de la page Travaux, y compris celles des périodes remises à zéro. Montants prévus repris du tableau « Suivi Budget Travaux V4 ». Une alerte part à tout le monde quand un poste passe 90 % puis 100 %.</p></section>`;
+ $('#view').innerHTML=h}
+
+function callShares(c){return lotShares(c.amount)}
+function renderCalls(){const l=[...calls].sort((a,b)=>(a.closed?1:0)-(b.closed?1:0)||(b.at||'').localeCompare(a.at||''));const u=lotOf(me);
+ let h=`<section><div class="sh"><h2>Appels de fonds</h2><button class="pri" data-a="callNew">+ Nouvel appel</button></div><p class="sub">Un appel demande à chaque appartement de verser sa part selon les tantièmes (sur ${totT()}). Coche quand un appartement a versé.</p></section>`;
+ if(!l.length)h+='<section><p class="empty">Aucun appel de fonds pour l’instant.</p></section>';
+ for(const c of l){const sh=callShares(c),pd=c.paid||{},got=sh.filter(x=>pd[x.lot.id]).reduce((a,x)=>a+x.amt,0),late=!c.closed&&c.due&&c.due<today();
+  h+=`<section class="call"><div class="sh"><div><h3>${esc(c.title)}</h3><p class="sub">${eur(c.amount)}${c.poste?' · '+esc(c.poste):''}${c.due?` · à verser avant le ${fdate(c.due)}`:''} · lancé par ${esc(name(c.by))}${c.closed?' · <b>clos</b>':late?' · <b class="neg">en retard</b>':''}</p>${c.note?`<p class="sub">${esc(c.note)}</p>`:''}</div><span class="act">${c.closed?'':`<button class="ghost" data-a="callRemind" data-id="${c.id}">Relancer</button>`}<button class="ghost" data-a="callClose" data-id="${c.id}">${c.closed?'Rouvrir':'Clore'}</button><button class="ghost" data-a="callDel" data-id="${c.id}">Supprimer</button></span></div>
+  <span class="bar1"><i style="width:${c.amount?Math.round(got*100/c.amount):0}%"></i></span><p class="sub">${eur(got)} versés sur ${eur(c.amount)} · ${sh.filter(x=>pd[x.lot.id]).length}/${sh.length} appartements</p>
+  <ul class="rows">${sh.map(x=>`<li class="tr${x.lot.id===u?' me':''}"><span><b>${esc(x.lot.name)}</b> <span class="sub">${x.lot.tant} tantièmes</span></span><span class="num">${eur(x.amt)}</span><span class="act">${pd[x.lot.id]?`<span class="ok">Versé le ${fdate(pd[x.lot.id])}</span><button class="ghost" data-a="callUnpay" data-id="${c.id}" data-l="${x.lot.id}">Annuler</button>`:`<button class="ghost" data-a="callPay" data-id="${c.id}" data-l="${x.lot.id}" ${c.closed?'disabled':''}>A versé</button>`}</span></li>`).join('')}</ul></section>`}
+ $('#view').innerHTML=h}
+
+const vW=pid=>{const m=mem(pid);if(!m)return 0;const l=lotById(m.lot);const n=mems().filter(x=>x.lot===m.lot).length||1;return (+l?.tant||0)/n};
+function vRes(v){const a=vans.filter(x=>x.vote===v.id&&mem(x.person)),T=mems().reduce((s,m)=>s+vW(m.id),0),r=v.opts.map(()=>0);let ex=0;for(const x of a)if(x.choice>=0&&x.choice<r.length){r[x.choice]+=vW(x.person);ex+=vW(x.person)}return {a,T,r,ex}}
+function renderVotes(){const l=[...votes].sort((a,b)=>(a.status==='clos'?1:0)-(b.status==='clos'?1:0)||(b.at||'').localeCompare(a.at||''));
+ let h=`<section><div class="sh"><h2>Votes</h2><button class="pri" data-a="voteNew">+ Nouveau vote</button></div><p class="sub">Chaque personne vote. Son vote pèse les tantièmes de son appartement divisés par le nombre d’occupants (ex. Alexandre et Megan : 107,5 chacun).</p></section>`;
+ if(!l.length)h+='<section><p class="empty">Aucun vote pour l’instant.</p></section>';
+ for(const v of l){const {a,T,r,ex}=vRes(v),mine=vans.find(x=>x.vote===v.id&&x.person===me),open=v.status!=='clos',best=r.indexOf(Math.max(...r));
+  h+=`<section><div class="sh"><div><h3>${esc(v.q)}</h3><p class="sub">Lancé par ${esc(name(v.by))}${v.due?` · jusqu’au ${fdate(v.due)}`:''} · ${a.length}/${mems().length} personnes ont voté (${T?Math.round(ex*100/T):0} % des tantièmes)${open?'':' · <b>clos</b>'}</p>${v.note?`<p class="sub">${esc(v.note)}</p>`:''}</div><span class="act"><button class="ghost" data-a="voteClose" data-id="${v.id}">${open?'Clore le vote':'Rouvrir'}</button><button class="ghost" data-a="voteDel" data-id="${v.id}">Supprimer</button></span></div>
+  <ul class="vopts">${v.opts.map((o,i)=>{const p=T?r[i]*100/T:0,pe=ex?r[i]*100/ex:0;return `<li>${open&&mem(me)?`<button class="${mine?.choice===i?'pri':'ghost'}" data-a="voteCast" data-id="${v.id}" data-i="${i}">${mine?.choice===i?'✓ ':''}${esc(o)}</button>`:`<b>${esc(o)}</b>`}<span class="bar1"><i style="width:${p.toFixed(1)}%"></i></span><span class="num">${r[i].toFixed(1).replace('.',',')} t. · ${pe.toFixed(0)} % des votes · ${p.toFixed(0)} % du total</span></li>`}).join('')}</ul>
+  ${ex?`<p class="sub">${open?'En tête':'Résultat'} : <b>${esc(v.opts[best])}</b> · ${r[best]*2>T?'majorité absolue des tantièmes (plus de la moitié du total)':r[best]*2>ex?'majorité des tantièmes exprimés, mais pas absolue':'pas de majorité'}.</p>`:''}
+  <details><summary class="sub">Qui a voté quoi</summary><ul class="det">${mems().map(m=>{const x=a.find(y=>y.person===m.id);return `<li><span>${esc(m.name)}</span><span class="sub">${vW(m.id).toFixed(1).replace('.',',')} t.</span><span>${x?esc(v.opts[x.choice]??'?'):'<span class="sub">pas encore voté</span>'}</span></li>`}).join('')}</ul></details></section>`}
+ $('#view').innerHTML=h}
+
+function renderTools(){const l=[...tools].sort((a,b)=>(a.name||'').localeCompare(b.name||'','fr'));const out=l.filter(t=>t.holder),inn=l.filter(t=>!t.holder);
+ const row=t=>`<li class="tr"><span><b>${esc(t.name)}</b><span class="sub"> · ${t.owner==='commun'?'à la copro':'à '+esc(name(t.owner))}${t.where?' · rangé : '+esc(t.where):''}${t.state&&t.state!=='ok'?' · <b class="neg">'+(t.state==='hs'?'hors service':'abîmé')+'</b>':''}${t.holder?` · <b>chez ${esc(name(t.holder))}</b> depuis le ${fdate(t.since)}`:''}${t.notes?' · '+esc(t.notes):''}</span></span><span class="act">${mem(me)?(t.holder===me?`<button class="pri" data-a="toolBack" data-id="${t.id}">Je le rends</button>`:t.holder?'':`<button class="ghost" data-a="toolTake" data-id="${t.id}">Je le prends</button>`):''}<button class="ghost" data-a="toolEdit" data-id="${t.id}">Modifier</button></span></li>`;
+ let h=`<section><div class="sh"><h2>Outillage partagé</h2><button class="pri" data-a="toolNew">+ Ajouter un outil</button></div><p class="sub">Qui a quel outil en ce moment. Un outil acheté pour la copro peut être ajouté directement dans les dépenses Travaux.</p></section>`;
+ h+=`<section><h2>Empruntés (${out.length})</h2>${out.length?`<ul class="rows">${out.map(row).join('')}</ul>`:'<p class="empty">Tous les outils sont rangés.</p>'}</section>`;
+ h+=`<section><h2>Disponibles (${inn.length})</h2>${inn.length?`<ul class="rows">${inn.map(row).join('')}</ul>`:'<p class="empty">Aucun outil enregistré.</p>'}</section>`;
+ $('#view').innerHTML=h}
+
+async function formAsk(title,html,ok){if(!await ask(title,html,ok))return null;const o={};document.querySelectorAll('#cfX [name]').forEach(el=>{o[el.name]=el.type==='checkbox'?el.checked:el.value});return o}
+async function callNew(){const f=await formAsk('Nouvel appel de fonds',`<label>Objet<input name="title" maxlength="80" placeholder="Toiture : acompte couvreur"></label><div class="two"><label>Montant total (€)<input name="amount" inputmode="decimal" placeholder="3000"></label><label>À verser avant<input name="due" type="date"></label></div><label>Poste<select name="poste"><option value="">—</option>${CATS.travaux.map(c=>`<option>${esc(c)}</option>`).join('')}</select></label><label>Précisions (IBAN du compte commun, etc.)<input name="note" maxlength="200"></label>`,'Lancer l’appel');
+ if(!f)return;const a=cents(f.amount);if(!f.title.trim()||!(a>0)){toast('Il faut un objet et un montant');return}
+ await db.collection('calls').doc(nid()).set({title:f.title.trim(),amount:a,due:f.due||'',poste:f.poste||'',note:f.note.trim(),by:me,at:new Date().toISOString(),paid:{},closed:false});toast('Appel lancé')}
+async function voteNew(){const f=await formAsk('Nouveau vote',`<label>Question<input name="q" maxlength="140" placeholder="On refait la toiture en 2027 ?"></label><label>Choix possibles (un par ligne)<textarea name="opts" rows="4">Pour\nContre\nAbstention</textarea></label><div class="two"><label>Date limite<input name="due" type="date"></label><span></span></div><label>Précisions<input name="note" maxlength="300"></label>`,'Lancer le vote');
+ if(!f)return;const o=f.opts.split('\n').map(s=>s.trim()).filter(Boolean).slice(0,8);if(!f.q.trim()||o.length<2){toast('Il faut une question et au moins 2 choix');return}
+ await db.collection('votes').doc(nid()).set({q:f.q.trim(),opts:o,due:f.due||'',note:f.note.trim(),status:'ouvert',by:me,at:new Date().toISOString()});toast('Vote lancé')}
+async function toolForm(t){const n=!t;t=t||{owner:'commun',state:'ok'};
+ const f=await formAsk(n?'Ajouter un outil':'Modifier l’outil',`<label>Outil<input name="name" maxlength="60" value="${esc(t.name||'')}" placeholder="Perforateur Makita"></label><div class="two"><label>Appartient à<select name="owner">${memOpts(t.owner,`<option value="commun"${t.owner==='commun'?' selected':''}>La copro</option>`)}</select></label><label>État<select name="state"><option value="ok">Bon état</option><option value="abime"${t.state==='abime'?' selected':''}>Abîmé</option><option value="hs"${t.state==='hs'?' selected':''}>Hors service</option></select></label></div><div class="two"><label>Rangé où<input name="where" maxlength="60" value="${esc(t.where||'')}" placeholder="Atelier, étagère 2"></label><label>Chez qui en ce moment<select name="holder">${memOpts(t.holder,'<option value="">Personne (rangé)</option>')}</select></label></div><label>Notes<input name="notes" maxlength="160" value="${esc(t.notes||'')}"></label>${n?`<fieldset><legend>Acheté pour la copro ?</legend><label class="chk"><input type="checkbox" name="exp">Ajouter la dépense dans Travaux (Outillage/imprévus)</label><div class="two"><label>Prix (€)<input name="price" inputmode="decimal"></label><label>Payé par<select name="payer">${memOpts(me)}</select></label></div></fieldset>`:`<label class="chk"><input type="checkbox" name="rm">Supprimer cet outil</label>`}`,n?'Ajouter':'Enregistrer');
+ if(!f)return;const ref=db.collection('tools').doc(t.id||nid());
+ if(f.rm){if(await ask('Supprimer l’outil ?',`<p>« ${esc(t.name)} » sera retiré de la liste.</p>`,'Supprimer'))await ref.delete();return}
+ if(!f.name.trim()){toast('Donne un nom à l’outil');return}
+ const d={...t,name:f.name.trim(),owner:f.owner,state:f.state,where:f.where.trim(),notes:f.notes.trim(),holder:f.holder};delete d.id;if(f.holder!==t.holder)d.since=today();if(!d.holder)d.since='';
+ if(n&&f.exp){const p=cents(f.price);if(!(p>0)){toast('Indique le prix pour créer la dépense');return}await db.collection('expenses').doc().set({page:'travaux',period:per('travaux'),kind:'expense',title:'Outil : '+d.name,amount:p,payer:f.payer,date:today(),cat:'Outillage/imprévus',parts:[],createdAt:Date.now(),by:me});d.price=p}
+ await ref.set(d);toast(n?'Outil ajouté':'Outil enregistré')}
+
+async function checkReminders(){if(remDone||!cfg||!db||!rems)return;remDone=true;const R={on:true,min:5000,days:14,...rems};if(!R.on)return;
+ const {bt}=combo(),now=new Date(),seen={...(R.seen||{})};let ch=false;
+ for(const k of Object.keys(seen))if(!((bt[k]||0)<=-R.min)){delete seen[k];ch=true}
+ for(const k in bt){const due=-(bt[k]||0);if(due<R.min)continue;const s=seen[k]||{since:now.toISOString()};if(!seen[k])ch=true;
+  const age=(now-new Date(s.since))/864e5,last=s.last?(now-new Date(s.last))/864e5:1e9;
+  if(age>=R.days&&last>=R.days){const to=mems().filter(m=>m.lot===k).map(m=>m.id);window.HameauNews?.log({group:'Rappels',text:`Petit rappel : ${name(k)}, tu dois ${eur(due)} sur le quotidien et les charges depuis plus de ${R.days} jours. Pense à rembourser 🙂`,url:'/comptes-hameau/#bilan',to,by:''});s.last=now.toISOString();ch=true}
+  seen[k]=s}
+ if(ch)await db.doc('reminders/main').set({...R,seen})}
+async function remSettings(){const R={on:true,min:5000,days:14,...(rems||{})};const f=await formAsk('Rappels automatiques',`<label class="chk"><input type="checkbox" name="on"${R.on?' checked':''}>Envoyer des rappels automatiques</label><div class="two"><label>À partir de (€ dus)<input name="min" inputmode="decimal" value="${e2(R.min)}"></label><label>Tous les (jours)<input name="days" inputmode="numeric" value="${R.days}"></label></div><p class="sub">La personne qui doit reçoit une notification quand sa dette (quotidien + charges) dépasse ce montant depuis ce nombre de jours, puis de nouveau à chaque intervalle. Les travaux ne sont pas concernés.</p>`,'Enregistrer');
+ if(!f)return;const min=cents(f.min),days=Math.max(1,parseInt(f.days)||14);await db.doc('reminders/main').set({...(rems||{}),on:!!f.on,min:min>0?min:5000,days});toast('Rappels enregistrés')}
+
+function budgetCross(p,n){if(!n||n.page!=='travaux'||n.kind==='transfer')return;const c=n.cat||'Autre',P=budLines()[c];if(!P)return;
+ const now=spentBy()[c]||0,before=now-n.amount+(p&&p.cat===c&&p.page==='travaux'?p.amount:0);
+ for(const t of [100,90]){if(before*100<P*t&&now*100>=P*t){window.HameauNews?.log({group:'Budget',text:t===100?`Budget dépassé : ${c} (${eur(now)} dépensés pour ${eur(P)} prévus)`:`Budget ${c} à ${Math.round(now*100/P)} % (${eur(now)} sur ${eur(P)})`,url:'/comptes-hameau/#budget'});return}}}
+
+async function argentClick(a,el){const id=el.dataset.id;
+ if(a==='budEdit'){budEdit=true;return render()}
+ if(a==='budCancel'){budEdit=false;return render()}
+ if(a==='budSave'){const lines={...budLines()};for(const i of document.querySelectorAll('[data-bud]')){const v=cents(i.value||'0');if(isNaN(v)||v<0){toast('Montant invalide pour '+i.dataset.bud);return}lines[i.dataset.bud]=v}await db.doc('budget/main').set({lines,by:me,at:new Date().toISOString()});budEdit=false;toast('Budget enregistré');return render()}
+ if(a==='callNew')return callNew();
+ const c=calls.find(x=>x.id===id);
+ if(a==='callPay'||a==='callUnpay'){const pd={...(c.paid||{})};if(a==='callPay')pd[el.dataset.l]=today();else delete pd[el.dataset.l];return db.collection('calls').doc(id).update({paid:pd})}
+ if(a==='callClose')return db.collection('calls').doc(id).update({closed:!c.closed});
+ if(a==='callDel'){if(await ask('Supprimer cet appel ?',`<p>« ${esc(c.title)} » et les versements cochés seront effacés.</p>`,'Supprimer'))await db.collection('calls').doc(id).delete();return}
+ if(a==='callRemind'){const sh=callShares(c).filter(x=>!(c.paid||{})[x.lot.id]);if(!sh.length){toast('Tout le monde a versé');return}for(const x of sh)window.HameauNews?.log({group:'Appels de fonds',text:`Rappel : ${x.lot.name}, ta part pour « ${c.title} » est de ${eur(x.amt)}${c.due?' avant le '+fdate(c.due):''}.`,url:'/comptes-hameau/#appels',to:mems().filter(m=>m.lot===x.lot.id).map(m=>m.id)});toast(`Rappel envoyé à ${sh.length} appartement${sh.length>1?'s':''}`);return}
+ if(a==='voteNew')return voteNew();
+ const v=votes.find(x=>x.id===id);
+ if(a==='voteCast'){if(!mem(me)){toast('Choisis ton prénom en haut');return}return db.collection('vote_ans').doc(`${id}_${me}`).set({vote:id,person:me,choice:+el.dataset.i,at:new Date().toISOString()})}
+ if(a==='voteClose')return db.collection('votes').doc(id).update({status:v.status==='clos'?'ouvert':'clos'});
+ if(a==='voteDel'){if(await ask('Supprimer ce vote ?',`<p>« ${esc(v.q)} » et tous les votes seront effacés.</p>`,'Supprimer')){for(const x of vans.filter(y=>y.vote===id))await db.collection('vote_ans').doc(x.id).delete();await db.collection('votes').doc(id).delete()}return}
+ if(a==='toolNew')return toolForm(null);
+ const t=tools.find(x=>x.id===id);
+ if(a==='toolEdit')return toolForm(t);
+ if(a==='toolTake'){if(!mem(me)){toast('Choisis ton prénom en haut');return}return db.collection('tools').doc(id).update({holder:me,since:today()})}
+ if(a==='toolBack')return db.collection('tools').doc(id).update({holder:'',since:''});
+ if(a==='remSet')return remSettings()}
+const ARGENT=new Set(['budEdit','budCancel','budSave','callNew','callPay','callUnpay','callClose','callDel','callRemind','voteNew','voteCast','voteClose','voteDel','toolNew','toolEdit','toolTake','toolBack','remSet']);
+
+function descr2(c,p,n){const who=mem(me)?name(me):'Quelqu’un',U='/comptes-hameau/#';
+ if(c==='calls'){if(n&&!p)return {group:'Appels de fonds',text:`${who} lance un appel de fonds « ${n.title} » : ${eur(n.amount)} à répartir aux tantièmes${n.due?', avant le '+fdate(n.due):''}`,url:U+'appels'};
+  if(n&&p){const a=Object.keys(n.paid||{}).filter(k=>!(p.paid||{})[k]);if(a.length)return {group:'Appels de fonds',text:`${a.map(name).join(', ')} a versé sa part pour « ${n.title} »`,url:U+'appels'};if(n.closed&&!p.closed)return {group:'Appels de fonds',text:`Appel de fonds « ${n.title} » clos`,url:U+'appels'}}return null}
+ if(c==='votes'){if(n&&!p)return {group:'Votes',text:`${who} lance un vote : « ${n.q} »${n.due?' (jusqu’au '+fdate(n.due)+')':''}. Va voter !`,url:U+'votes'};
+  if(n&&p&&n.status==='clos'&&p.status!=='clos'){const {r,ex}=vRes(n),b=r.indexOf(Math.max(...r));return {group:'Votes',text:`Vote clos « ${n.q} » : ${ex?n.opts[b]+' l’emporte':'aucun vote'}`,url:U+'votes'}}return null}
+ if(c==='tools'){if(n&&!p)return {group:'Outillage',text:`${who} a ajouté l’outil « ${n.name} »`,url:U+'outils'};if(n&&p&&n.holder!==p.holder)return {group:'Outillage',text:n.holder?`${name(n.holder)} a pris « ${n.name} »`:`« ${n.name} » a été rendu et rangé`,url:U+'outils'};return null}
+ return null}
+
+function route(){const h=location.hash.slice(1);view=['bilan','quotidien','charges','travaux','budget','appels','votes','outils','historique','reglages'].includes(h)?h:'bilan';if(view!=='reglages'){setDirty=false;draft=null}render()}
 addEventListener('hashchange',route);route();
 
 const CFG=window.HAMEAU||{};
 const sb=window.supabase&&/^https:/.test(CFG.url||'')?window.supabase.createClient(CFG.url,CFG.key):null;
-const act=(c,p,n)=>{try{const e=descr(c,p,n);if(e&&e.text)window.HameauNews?.log(e)}catch(x){console.error(x)}};
+const act=(c,p,n)=>{try{const e=descr(c,p,n)||descr2(c,p,n);if(e&&e.text)window.HameauNews?.log(e);if(c==='expenses')budgetCross(p,n)}catch(x){console.error(x)}};
 function descr(c,p,n){const who=mem(me)?name(me):'Quelqu’un',PG={quotidien:'quotidien',charges:'charges',travaux:'travaux'},U='/comptes-hameau/#';
  if(c==='expenses'){const e=n||p;if(!e)return null;const pg=PG[e.page]||'';
   if(e.kind==='transfer'){if(p||e.note==='report')return null;return {group:'Remboursements',text:`${name(e.payer)} a remboursé ${eur(e.amount)} à ${name(e.to)} (${pg})`,url:U+e.page}}
@@ -381,7 +501,14 @@ async function start(session){if(started)return;started=true;
   if(!mem(me)){const m=mems().find(x=>(x.email||'').toLowerCase()===email);if(m){me=m.id;try{localStorage.setItem('hameau-me',me)}catch(_){}}}
   fillMe();render();window.HameauNews?.init({sb,app:'comptes',getMe:()=>me,mount:'#newsMount'})},e=>{cfgLoaded=true;clearTimeout(timer);status('Impossible de charger les comptes : '+msg(e));render()});
  db.collection('expenses').onSnapshot(s=>{exps=s.docs.map(d=>({id:d.id,...d.data()}));if(view!=='reglages')render()},e=>status('Impossible de charger les dépenses : '+msg(e)));
- db.collection('archives').onSnapshot(s=>{arch=s.docs.map(d=>({id:d.id,...d.data()}));if(view==='historique')render()},()=>{});}
+ db.collection('archives').onSnapshot(s=>{arch=s.docs.map(d=>({id:d.id,...d.data()}));if(view==='historique')render()},()=>{});
+ const AV={budget:'budget',calls:'appels',votes:'votes',vote_ans:'votes',tools:'outils'},rr=c=>{if(view===AV[c]&&!(c==='budget'&&budEdit))render()};
+ db.doc('budget/main').onSnapshot(s=>{budget=s.exists?s.data():null;rr('budget')},()=>{});
+ db.collection('calls').onSnapshot(s=>{calls=s.docs.map(d=>({id:d.id,...d.data()}));rr('calls')},()=>{});
+ db.collection('votes').onSnapshot(s=>{votes=s.docs.map(d=>({id:d.id,...d.data()}));rr('votes')},()=>{});
+ db.collection('vote_ans').onSnapshot(s=>{vans=s.docs.map(d=>({id:d.id,...d.data()}));rr('vote_ans')},()=>{});
+ db.collection('tools').onSnapshot(s=>{tools=s.docs.map(d=>({id:d.id,...d.data()}));rr('tools')},()=>{});
+ db.doc('reminders/main').onSnapshot(s=>{rems=s.exists?s.data():{};setTimeout(checkReminders,2500)},()=>{});}
 
 if(!sb){cfgLoaded=true;$('#view').innerHTML='<section><h2>Appli pas encore branchée</h2><p>Renseigne l’adresse et la clé Supabase dans le fichier <code>config.js</code>.</p></section>'}
 else{sb.auth.getSession().then(({data})=>{if(data.session)start(data.session);else{cfgLoaded=true;loginView()}});
