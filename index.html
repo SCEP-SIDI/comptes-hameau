@@ -2,6 +2,7 @@
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Comptes du hameau</title>
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#2f3d45"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Comptes"><link rel="icon" href="/icon.svg"><link rel="apple-touch-icon" href="/icon.svg">
 <meta name="description" content="Application de partage des dépenses d'une copropriété, dans l'esprit de Tricount. Une page pour les dépenses du quotidien partagées à parts égales, une page pour les charges comme l'électricité, l'eau ou l'assurance réparties selon les tantièmes. Un bilan additionne les deux pages pour savoir combien chacun doit au total. On ajoute des dépenses avec photo du ticket, on voit qui doit combien à qui, on prépare des relances par e-mail, on archive les périodes et on exporte en CSV.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -35,7 +36,7 @@ nav a.on{color:#fff;border-color:var(--acc)}
 #status{margin:0;padding:0 16px;font-size:14px;color:var(--neg);text-align:center}
 #status:empty{display:none}
 </style>
-<header><div class="wrap"><div class="top"><h1>Les comptes du hameau</h1><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><a href="https://scep-sidi.github.io/chantier-hameau/" style="color:#fff;opacity:.85;font-size:14px">Le chantier →</a><label class="mesel" id="meWrap" hidden>Je suis <select id="me"></select></label></div></div>
+<header><div class="wrap"><div class="top"><h1>Les comptes du hameau</h1><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span id="newsMount"></span><a href="https://scep-sidi.github.io/chantier-hameau/" style="color:#fff;opacity:.85;font-size:14px">Le chantier →</a><label class="mesel" id="meWrap" hidden>Je suis <select id="me"></select></label></div></div>
 <nav id="nav"><a href="#bilan" data-v="bilan">Bilan</a><a href="#quotidien" data-v="quotidien">Quotidien</a><a href="#charges" data-v="charges">Charges</a><a href="#travaux" data-v="travaux">Travaux</a><a href="#historique" data-v="historique">Historique</a><a href="#reglages" data-v="reglages">Réglages</a></nav></div></header>
 <p id="status"></p>
 
@@ -117,6 +118,7 @@ fieldset{border:1px solid var(--line);border-radius:10px;padding:8px 12px 12px;m
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
+<script src="/news.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -331,6 +333,15 @@ addEventListener('hashchange',route);route();
 
 const CFG=window.HAMEAU||{};
 const sb=window.supabase&&/^https:/.test(CFG.url||'')?window.supabase.createClient(CFG.url,CFG.key):null;
+const act=(c,p,n)=>{try{const e=descr(c,p,n);if(e&&e.text)window.HameauNews?.log(e)}catch(x){console.error(x)}};
+function descr(c,p,n){const who=mem(me)?name(me):'Quelqu’un',PG={quotidien:'quotidien',charges:'charges',travaux:'travaux'},U='/comptes-hameau/#';
+ if(c==='expenses'){const e=n||p;if(!e)return null;const pg=PG[e.page]||'';
+  if(e.kind==='transfer'){if(p||e.note==='report')return null;return {group:'Remboursements',text:`${name(e.payer)} a remboursé ${eur(e.amount)} à ${name(e.to)} (${pg})`,url:U+e.page}}
+  if(!n)return {group:'Dépenses',text:`${who} a supprimé « ${e.title} » (${eur(e.amount)}, ${pg})`,url:U+e.page};
+  if(!p)return {group:'Dépenses',text:`${name(e.payer)} a payé « ${e.title} » : ${eur(e.amount)} (${pg})${e.receipt?' · ticket joint':''}`,url:U+e.page};
+  if(p.amount!==n.amount||p.title!==n.title||p.payer!==n.payer)return {group:'Dépenses',text:`${who} a modifié « ${n.title} » (${eur(n.amount)}, ${pg})`,url:U+n.page};return null}
+ if(c==='archives'&&n&&!p)return {group:'Dépenses',text:`${who} a remis à zéro la page ${PG[n.page]||n.page} (${n.label})`,url:U+'historique'};
+ return null}
 function makeDb(){const L=[],cache={},loading={};
  const snapDoc=(c,id)=>{const d=cache[c]?.get(id);return {id,exists:!!d,data:()=>d,metadata:{fromCache:false}}};
  const snapCol=c=>{const docs=[...(cache[c]||new Map())].map(([id,d])=>({id,exists:true,data:()=>d}));return {docs,size:docs.length,empty:!docs.length,metadata:{fromCache:false}}};
@@ -340,9 +351,9 @@ function makeDb(){const L=[],cache={},loading={};
  sb.channel('kv-live').on('postgres_changes',{event:'*',schema:'public',table:'kv'},p=>{const r=p.eventType==='DELETE'?p.old:p.new;const c=r?.coll;if(!c||!cache[c])return reload();if(p.eventType==='DELETE')cache[c].delete(r.id);else cache[c].set(r.id,r.data);emit(c)}).subscribe();
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)reload()});setInterval(()=>{if(!document.hidden)reload()},60000);
  const ref=(c,id)=>({id,
-  async set(d){const {error}=await sb.from('kv').upsert({coll:c,id,data:d,updated_at:new Date().toISOString()});if(error)throw error;(cache[c]??=new Map()).set(id,d);emit(c)},
+  async set(d){const prev=cache[c]?.get(id);const {error}=await sb.from('kv').upsert({coll:c,id,data:d,updated_at:new Date().toISOString()});if(error)throw error;(cache[c]??=new Map()).set(id,d);emit(c);act(c,prev,d)},
   async update(d){const cur=cache[c]?.get(id);if(!cur)throw {message:'Document introuvable'};await this.set({...cur,...d})},
-  async delete(){const {error}=await sb.from('kv').delete().eq('coll',c).eq('id',id);if(error)throw error;cache[c]?.delete(id);emit(c)},
+  async delete(){const prev=cache[c]?.get(id);const {error}=await sb.from('kv').delete().eq('coll',c).eq('id',id);if(error)throw error;cache[c]?.delete(id);emit(c);act(c,prev,null)},
   onSnapshot(cb,err){L.push({c,id,cb});if(cache[c])cb(snapDoc(c,id));else load(c).catch(e=>err&&err(e));return()=>{}}});
  return {doc:p=>{const [c,i]=p.split('/');return ref(c,i)},collection:c=>({doc:i=>ref(c,i||crypto.randomUUID()),onSnapshot(cb,err){L.push({c,id:null,cb});if(cache[c])cb(snapCol(c));else load(c).catch(e=>err&&err(e));return()=>{}}})}}
 
@@ -368,7 +379,7 @@ async function start(session){if(started)return;started=true;
  const email=(session.user.email||'').toLowerCase();
  db.doc('config/main').onSnapshot(s=>{cfg=s.exists?s.data():null;cfgLoaded=true;clearTimeout(timer);status('');
   if(!mem(me)){const m=mems().find(x=>(x.email||'').toLowerCase()===email);if(m){me=m.id;try{localStorage.setItem('hameau-me',me)}catch(_){}}}
-  fillMe();render()},e=>{cfgLoaded=true;clearTimeout(timer);status('Impossible de charger les comptes : '+msg(e));render()});
+  fillMe();render();window.HameauNews?.init({sb,app:'comptes',getMe:()=>me,mount:'#newsMount'})},e=>{cfgLoaded=true;clearTimeout(timer);status('Impossible de charger les comptes : '+msg(e));render()});
  db.collection('expenses').onSnapshot(s=>{exps=s.docs.map(d=>({id:d.id,...d.data()}));if(view!=='reglages')render()},e=>status('Impossible de charger les dépenses : '+msg(e)));
  db.collection('archives').onSnapshot(s=>{arch=s.docs.map(d=>({id:d.id,...d.data()}));if(view==='historique')render()},()=>{});}
 
