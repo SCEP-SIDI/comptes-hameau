@@ -236,8 +236,10 @@ function drawSettings(){const d=draft;
  <p class="sub" id="ttl"></p><button class="ghost" data-a="addLot">+ Appartement</button></section>
  <section><h2>Personnes</h2><p class="sub">Prénom, adresse e-mail (pour les relances) et appartement.</p><ul class="mem">${d.members.map((m,i)=>`<li><input data-k="m.name" data-i="${i}" value="${esc(m.name)}" placeholder="Prénom" aria-label="Prénom"><input data-k="m.email" data-i="${i}" type="email" value="${esc(m.email||'')}" placeholder="adresse e-mail" aria-label="E-mail"><select data-k="m.lot" data-i="${i}" aria-label="Appartement">${d.lots.map(l=>`<option value="${esc(l.id)}"${l.id===m.lot?' selected':''}>${esc(l.name)}</option>`).join('')}</select><button class="mini" data-a="rmMem" data-i="${i}" aria-label="Retirer">×</button></li>`).join('')}</ul><button class="ghost" data-a="addMem">+ Personne</button></section>
  <section class="foot"><button class="pri" data-a="saveCfg">Enregistrer les réglages</button><span class="sub" id="dirty">${setDirty?'Modifications non enregistrées':''}</span></section>
- <section><h2>Inviter la copro</h2><p>Ajoute l’adresse e-mail de chaque personne ci-dessus et enregistre. Envoie-leur ensuite le lien de l’appli : elles créent leur compte avec <b>cette même adresse</b> et un mot de passe. Une adresse absente de la liste n’a accès à rien.</p><p class="sub" id="who"></p><button class="ghost" data-a="logout">Se déconnecter</button></section>`;
- updTotal();sb.auth.getUser().then(r=>{const w=$('#who');if(w)w.textContent='Connecté avec '+(r.data?.user?.email||'')})}
+ <section><h2>Inviter la copro</h2><p>Ajoute l’adresse e-mail de chaque personne ci-dessus et enregistre. Envoie-leur ensuite le lien de l’appli : elles créent leur compte avec <b>cette même adresse</b> et un mot de passe. Une adresse absente de la liste n’a accès à rien.</p><p class="sub" id="who"></p><button class="ghost" data-a="logout">Se déconnecter</button></section>
+ <section><h2>Mon mot de passe</h2><p class="sub">Pour changer ton mot de passe (par exemple après un mot de passe provisoire). Il sert pour les trois sites.</p><div class="two" style="max-width:520px"><label>Nouveau mot de passe<input id="np1" type="password" autocomplete="new-password" minlength="8"></label><label>Encore une fois<input id="np2" type="password" autocomplete="new-password" minlength="8"></label></div><p class="err" id="npErr"></p><button class="ghost" data-a="pwSelf">Changer mon mot de passe</button></section>
+ <section id="pwAdm"></section>`;
+ updTotal();pwAdmin();sb.auth.getUser().then(r=>{const w=$('#who');if(w)w.textContent='Connecté avec '+(r.data?.user?.email||'')})}
 function updTotal(){const t=draft.lots.reduce((a,l)=>a+(+l.tant||0),0);$('#ttl').innerHTML=`Total : <b class="num ${t===1000?'':'neg'}">${t}</b> / 1000${t===1000?'':' — vérifie les chiffres'}`}
 
 function fillMe(){const s=$('#me');$('#meWrap').hidden=!cfg;if(!cfg)return;s.innerHTML='<option value="">—</option>'+mems().map(m=>`<option value="${esc(m.id)}"${m.id===me?' selected':''}>${esc(m.name)}</option>`).join('')}
@@ -306,6 +308,7 @@ async function doReset(p,label,carry){const list=current(p),b=balances(list,isT(
 
 document.addEventListener('click',async ev=>{const rc=ev.target.closest('[data-rc]');if(rc){ev.stopPropagation();const w=window.open('','_blank');const {data,error}=await sb.storage.from('tickets').createSignedUrl(rc.dataset.rc,600);if(error||!data){w&&w.close();toast('Ticket introuvable');return}if(w)w.location=data.signedUrl;else location.href=data.signedUrl;return}if(ev.target.closest('a'))return;const el=ev.target.closest('[data-a]');if(!el)return;const a=el.dataset.a,i=+el.dataset.i;
  if(ARGENT.has(a)){try{await argentClick(a,el)}catch(x){toast(msg(x))}return}
+ if(a==='pwReset'||a==='pwSelf'){try{await (a==='pwReset'?pwReset(el.dataset.id):pwSelf())}catch(x){toast(msg(x))}return}
  if(a==='edit')return openExp(view,exps.find(e=>e.id===el.dataset.id));
  if(a==='remind')return remind(group([lastSt[i]]),view);
  if(a==='remindAll')return remind(group(lastSt),view);
@@ -448,6 +451,21 @@ function descr2(c,p,n){const who=mem(me)?name(me):'Quelqu’un',U='/comptes-hame
  if(c==='tools'){if(n&&!p)return {group:'Outillage',text:`${who} a ajouté l’outil « ${n.name} »`,url:U+'outils'};if(n&&p&&n.holder!==p.holder)return {group:'Outillage',text:n.holder?`${name(n.holder)} a pris « ${n.name} »`:`« ${n.name} » a été rendu et rangé`,url:U+'outils'};return null}
  return null}
 
+
+// ===== Mots de passe =====
+const genPw=()=>{const A='abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789',r=crypto.getRandomValues(new Uint32Array(10));return [...r].map(x=>A[x%A.length]).join('')};
+async function pwAdmin(){const box=$('#pwAdm');if(!box)return;try{const {data}=await sb.functions.invoke('admin-password',{body:{op:'whoami'}});if(!data?.admin||!$('#pwAdm'))return;
+ const l=mems().filter(m=>m.email);$('#pwAdm').innerHTML=`<h2>Mots de passe des membres</h2><p class="sub">Si quelqu’un a oublié son mot de passe (ou n’a pas encore de compte), crée-lui un mot de passe provisoire. L’appli te donne un message tout prêt à lui envoyer ; la personne le change ensuite ci-dessous, dans « Mon mot de passe ».</p>${l.length?`<ul class="rows">${l.map(m=>`<li class="tr"><span><b>${esc(m.name)}</b> <span class="sub">${esc(m.email)}</span></span><button class="ghost" data-a="pwReset" data-id="${esc(m.id)}">Mot de passe provisoire</button></li>`).join('')}</ul>`:'<p class="empty">Aucun membre n’a d’adresse e-mail enregistrée.</p>'}`}catch(_){}}
+async function pwReset(id){const m=mem(id);if(!m?.email)return;
+ if(!await ask('Mot de passe provisoire',`<p>Créer un nouveau mot de passe pour <b>${esc(m.name)}</b> (${esc(m.email)}) ? Son ancien mot de passe ne marchera plus.</p>`,'Créer'))return;
+ const pw=genPw();const {data,error}=await sb.functions.invoke('admin-password',{body:{email:m.email,password:pw}});
+ if(error||!data?.ok){let t=data?.error||'';try{t=t||(await error.context.json()).error}catch(_){}toast(t||'Impossible de changer le mot de passe');return}
+ const txt=`Salut ${m.name}, voici un mot de passe provisoire pour les applis du hameau : ${pw}\n\nConnecte-toi sur https://scep-sidi.github.io/ avec ton adresse ${m.email}, puis change-le dans Les comptes → Réglages → Mon mot de passe.`;
+ if(await ask(data.created?'Compte créé':'Mot de passe changé',`<p>Mot de passe provisoire de ${esc(m.name)} :</p><p class="big num" style="font-size:28px;user-select:all">${esc(pw)}</p><label>Message à lui envoyer<textarea rows="5" readonly>${esc(txt)}</textarea></label>`,'Copier le message')){try{await navigator.clipboard.writeText(txt);toast('Message copié')}catch(_){toast('Sélectionne le texte et copie-le')}}}
+async function pwSelf(){const a=$('#np1')?.value||'',b=$('#np2')?.value||'',er=$('#npErr');er.textContent='';
+ if(a.length<8){er.textContent='8 caractères minimum.';return}if(a!==b){er.textContent='Les deux mots de passe ne sont pas identiques.';return}
+ const {error}=await sb.auth.updateUser({password:a});if(error){er.textContent=/different from the old/i.test(error.message)?'Choisis un mot de passe différent de l’ancien.':error.message;return}
+ $('#np1').value='';$('#np2').value='';toast('Mot de passe changé')}
 function route(){const h=location.hash.slice(1);view=['bilan','quotidien','charges','travaux','budget','appels','votes','outils','historique','reglages'].includes(h)?h:'bilan';if(view!=='reglages'){setDirty=false;draft=null}render()}
 addEventListener('hashchange',route);route();
 
@@ -481,7 +499,7 @@ function loginView(note){$('#fab').hidden=true;$('#meWrap').hidden=true;
  $('#view').innerHTML=`<section><h2>Connexion</h2><p>Connecte-toi avec l’adresse e-mail que tu as donnée à la copro.</p>${note?`<p class="err">${esc(note)}</p>`:''}
  <form id="lg" class="pad" style="padding:0;max-width:420px"><label>Adresse e-mail<input name="email" type="email" autocomplete="email" required></label><label>Mot de passe<input name="pw" type="password" autocomplete="current-password" minlength="6" required></label><p class="err" id="lgErr"></p>
  <div class="btns" style="justify-content:flex-start"><button class="pri" name="go" value="in">Se connecter</button><button class="ghost" name="go" value="up">Créer mon compte</button></div>
- <p class="sub">Première fois ? Choisis un mot de passe (6 caractères minimum) et appuie sur « Créer mon compte ».</p></form></section>`;
+ <p class="sub">Première fois ? Choisis un mot de passe (6 caractères minimum) et appuie sur « Créer mon compte ».</p><p class="sub"><b>Mot de passe oublié ?</b> Demande à Alexandre un mot de passe provisoire (il le crée dans Réglages), puis change-le une fois connecté.</p></form></section>`;
  $('#lg').addEventListener('submit',async e=>{e.preventDefault();const f=e.target.elements,mode=e.submitter?.value||'in',em=f.email.value.trim().toLowerCase(),pw=f.pw.value,er=$('#lgErr');er.textContent='';
   const r=mode==='up'?await sb.auth.signUp({email:em,password:pw}):await sb.auth.signInWithPassword({email:em,password:pw});
   if(r.error){er.textContent=/invalid login/i.test(r.error.message)?'E-mail ou mot de passe incorrect.':/already registered/i.test(r.error.message)?'Ce compte existe déjà : appuie sur « Se connecter ».':r.error.message;return}
