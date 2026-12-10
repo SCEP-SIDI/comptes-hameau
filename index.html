@@ -484,14 +484,27 @@ function makeDb(){const L=[],cache={},loading={};
  const snapDoc=(c,id)=>{const d=cache[c]?.get(id);return {id,exists:!!d,data:()=>d,metadata:{fromCache:false}}};
  const snapCol=c=>{const docs=[...(cache[c]||new Map())].map(([id,d])=>({id,exists:true,data:()=>d}));return {docs,size:docs.length,empty:!docs.length,metadata:{fromCache:false}}};
  const emit=c=>{for(const l of L)if(l.c===c)try{l.cb(l.id?snapDoc(c,l.id):snapCol(c))}catch(e){console.error(e)}};
- const load=c=>loading[c]??=sb.from('kv').select('id,data').eq('coll',c).then(({data,error})=>{if(error)throw error;cache[c]=new Map(data.map(r=>[r.id,r.data]));emit(c)});
+ const LS='hameau-kv-',QK='hameau-q',isNet=e=>!navigator.onLine||/fetch|network|Failed|Load failed/i.test(e?.message||'');
+ let Q=[];try{Q=JSON.parse(localStorage.getItem(QK)||'[]')}catch(_){}
+ const offMsg=()=>{let el=document.getElementById('hOff');const off=!navigator.onLine,n=Q.length;if(!off&&!n){if(el)el.remove();return}
+  if(!el){el=document.createElement('div');el.id='hOff';el.setAttribute('role','status');el.style.cssText='position:fixed;left:12px;bottom:20px;z-index:40;background:#2f3d45;color:#fff;border-radius:999px;padding:10px 16px;font:600 14px Inter,system-ui,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.25);max-width:calc(100vw - 140px)';document.body.appendChild(el)}
+  el.textContent=off?`Hors connexion${n?` · ${n} modification${n>1?'s':''} en attente`:' · tes modifications seront envoyées au retour du réseau'}`:`Envoi de ${n} modification${n>1?'s':''}…`};
+ const saveQ=()=>{try{localStorage.setItem(QK,JSON.stringify(Q))}catch(_){}offMsg()};
+ const saveL=c=>{try{localStorage.setItem(LS+c,JSON.stringify([...(cache[c]||[])]))}catch(_){}};
+ const fromL=c=>{try{const v=localStorage.getItem(LS+c);return v?new Map(JSON.parse(v)):null}catch(_){return null}};
+ const applyQ=c=>{for(const q of Q)if(q.c===c){(cache[c]??=new Map());q.op==='set'?cache[c].set(q.id,q.d):cache[c].delete(q.id)}};
+ let flushing=false;const flush=async()=>{if(flushing||!Q.length||!navigator.onLine)return;flushing=true;offMsg();try{while(Q.length){const q=Q[0];const r=q.op==='set'?await sb.from('kv').upsert({coll:q.c,id:q.id,data:q.d,updated_at:new Date().toISOString()}):await sb.from('kv').delete().eq('coll',q.c).eq('id',q.id);
+  if(r.error&&isNet(r.error))break;if(r.error)console.error(r.error);Q.shift();saveQ();if(!r.error)try{act(q.c,q.prev,q.op==='set'?q.d:null,q.id)}catch(_){}}}finally{flushing=false;offMsg()}};
+ addEventListener('online',()=>{flush().then(()=>reload())});addEventListener('offline',offMsg);setTimeout(()=>{offMsg();flush()},1500);
+ const load=c=>loading[c]??=(async()=>{if(!cache[c]){const m=fromL(c);if(m){cache[c]=m;applyQ(c);emit(c)}}const {data,error}=await sb.from('kv').select('id,data').eq('coll',c);
+  if(error){if(cache[c]&&isNet(error)){delete loading[c];return}throw error}cache[c]=new Map(data.map(r=>[r.id,r.data]));applyQ(c);saveL(c);emit(c)})();
  const reload=()=>{for(const c in loading){delete loading[c];load(c).catch(()=>{})}};
  sb.channel('kv-live').on('postgres_changes',{event:'*',schema:'public',table:'kv'},p=>{const r=p.eventType==='DELETE'?p.old:p.new;const c=r?.coll;if(!c||!cache[c])return reload();if(p.eventType==='DELETE')cache[c].delete(r.id);else cache[c].set(r.id,r.data);emit(c)}).subscribe();
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)reload()});setInterval(()=>{if(!document.hidden)reload()},60000);
  const ref=(c,id)=>({id,
-  async set(d){const prev=cache[c]?.get(id);const {error}=await sb.from('kv').upsert({coll:c,id,data:d,updated_at:new Date().toISOString()});if(error)throw error;(cache[c]??=new Map()).set(id,d);emit(c);act(c,prev,d)},
+  async set(d){const prev=cache[c]?.get(id);const {error}=await sb.from('kv').upsert({coll:c,id,data:d,updated_at:new Date().toISOString()});if(error){if(!isNet(error))throw error;Q.push({op:'set',c,id,d,prev:prev??null,t:Date.now()});saveQ()}(cache[c]??=new Map()).set(id,d);saveL(c);emit(c);if(!error)act(c,prev,d)},
   async update(d){const cur=cache[c]?.get(id);if(!cur)throw {message:'Document introuvable'};await this.set({...cur,...d})},
-  async delete(){const prev=cache[c]?.get(id);const {error}=await sb.from('kv').delete().eq('coll',c).eq('id',id);if(error)throw error;cache[c]?.delete(id);emit(c);act(c,prev,null)},
+  async delete(){const prev=cache[c]?.get(id);const {error}=await sb.from('kv').delete().eq('coll',c).eq('id',id);if(error){if(!isNet(error))throw error;Q.push({op:'del',c,id,prev:prev??null,t:Date.now()});saveQ()}cache[c]?.delete(id);saveL(c);emit(c);if(!error)act(c,prev,null)},
   onSnapshot(cb,err){L.push({c,id,cb});if(cache[c])cb(snapDoc(c,id));else load(c).catch(e=>err&&err(e));return()=>{}}});
  return {doc:p=>{const [c,i]=p.split('/');return ref(c,i)},collection:c=>({doc:i=>ref(c,i||crypto.randomUUID()),onSnapshot(cb,err){L.push({c,id:null,cb});if(cache[c])cb(snapCol(c));else load(c).catch(e=>err&&err(e));return()=>{}}})}}
 
@@ -509,7 +522,7 @@ function loginView(note){$('#fab').hidden=true;$('#meWrap').hidden=true;
 let started=false;
 async function start(session){if(started)return;started=true;
  const timer=setTimeout(()=>{if(!cfgLoaded)status('Les comptes ne répondent pas encore… vérifie ta connexion.')},10000);
- const {data:ok,error}=await sb.rpc('is_member');
+ let {data:ok,error}=await sb.rpc('is_member');if(error&&(!navigator.onLine||/fetch|network|Failed/i.test(error.message||''))&&localStorage.getItem('hameau-kv-config')){ok=true;error=null}
  if(error||!ok){clearTimeout(timer);cfgLoaded=true;loginView(error?'Impossible de joindre la base de données.':`L’adresse ${session.user.email} n’est pas encore dans la liste de la copro. Demande à Alexandre de l’ajouter dans Réglages, puis reconnecte-toi.`);
   $('#view').insertAdjacentHTML('beforeend','<section><button class="ghost" data-a="logout">Se déconnecter</button></section>');return}
  db=makeDb();
@@ -529,7 +542,7 @@ async function start(session){if(started)return;started=true;
  db.doc('reminders/main').onSnapshot(s=>{rems=s.exists?s.data():{};setTimeout(checkReminders,2500)},()=>{});}
 
 if(!sb){cfgLoaded=true;$('#view').innerHTML='<section><h2>Appli pas encore branchée</h2><p>Renseigne l’adresse et la clé Supabase dans le fichier <code>config.js</code>.</p></section>'}
-else{sb.auth.getSession().then(({data})=>{if(data.session)start(data.session);else{cfgLoaded=true;loginView()}});
+else{sb.auth.getSession().then(({data})=>{const off=navigator.onLine?null:(()=>{try{return JSON.parse(localStorage.getItem('sb-bljjmphaslbsckduyjgo-auth-token')||'null')}catch(_){return null}})();if(data.session||off?.user)start(data.session||off);else{cfgLoaded=true;loginView()}});
  sb.auth.onAuthStateChange((ev,session)=>{if(ev==='SIGNED_IN'&&session)start(session)})}
 
 }
