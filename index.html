@@ -110,7 +110,7 @@ fieldset{border:1px solid var(--line);border-radius:10px;padding:8px 12px 12px;m
 </style>
 <dialog id="dlg"><form id="ef" class="pad" novalidate>
 <h3 id="efT">Nouvelle dépense</h3>
-<label>Intitulé<input name="title" maxlength="80" placeholder="Courses Intermarché" autocomplete="off"></label>
+<label>Intitulé<input name="title" maxlength="80" placeholder="Courses Intermarché" autocomplete="off" list="efTl"></label><datalist id="efTl"></datalist>
 <div class="two"><label>Montant (€)<input name="amount" inputmode="decimal" placeholder="0,00" autocomplete="off"></label><label>Payé par<select name="payer"></select></label></div>
 <label>Catégorie<select name="cat"></select></label>
 <p id="efType" class="sub" style="margin:0"></p>
@@ -232,10 +232,10 @@ async function recForm(r){const n=!r;r=r||{page:'quotidien',cat:'Autre',day:1,pa
  const d={title:f.title.trim(),amount:a,day:Math.min(28,Math.max(1,parseInt(f.day)||1)),payer:f.payer,page:pg,cat,parts:[],off:!!f.off,from:r.from||ymOf(today()),last:r.last||'',by:r.by||me||''};
  await ref.set(d);toast(n?'Dépense récurrente créée':'Enregistré');setTimeout(recRun,300)}
 function recHtml(){return `<section><div class="sh"><h2>Dépenses récurrentes</h2><button class="ghost" data-rec-new>+ Récurrente</button></div>${recs.length?`<ul class="rows">${recs.map(r=>`<li class="tr" data-rec="${esc(r.id)}" style="cursor:pointer"><span><b>${esc(r.title)}</b> <span class="tag ${r.page==='quotidien'?'tq':'tc'}">${GLR[r.page]||''}</span><br><span class="sub">${eur(r.amount)} le ${r.day} de chaque mois · payé par ${esc(name(r.payer))}${r.off?' · <b>arrêtée</b>':''}</span></span><span class="sub">Modifier</span></li>`).join('')}</ul>`:'<p class="empty">Aucune. Ajoute internet, l’électricité, l’assurance… elles s’ajouteront toutes seules chaque mois.</p>'}</section>`}
-function renderDeps(){const all=sortE(['quotidien','travaux','charges'].flatMap(p=>current(p)).filter(e=>e.kind!=='transfer'));
+function renderDeps(){if(window.SCEP_EMBED)depF='tout';const all=sortE(['quotidien','travaux','charges'].flatMap(p=>current(p)).filter(e=>e.kind!=='transfer'));
  const isQ=e=>e.page==='quotidien'||perHead(e),l=all.filter(e=>depF==='tout'||(depF==='q')===isQ(e));
  const tot=l.reduce((a,e)=>a+e.amount,0);
- $('#view').innerHTML=`<section><div class="sh"><h2>Dépenses</h2><button class="pri" data-dep-new>+ Dépense</button></div><div class="seg" role="group" aria-label="Filtrer" style="margin:10px 0">${[['tout','Tout'],['q','Quotidien'],['c','Copro']].map(([k,t])=>`<button data-depf="${k}" class="${depF===k?'on':''}" aria-pressed="${depF===k}">${t}</button>`).join('')}</div><p class="sub">${l.length} dépense${l.length>1?'s':''} · ${eur(tot)} · période en cours. Quotidien : partagé par personne. Copro : aux tantièmes (travaux et charges).</p>${l.length?`<ul class="exp">${l.map(e=>row(e).replace('<small>',`<small><span class="tag ${isQ(e)?'tq':'tc'}">${isQ(e)?'Quotidien':e.page==='travaux'?'Copro · travaux':'Copro · charges'}</span> `)).join('')}</ul>`:'<p class="empty">Aucune dépense.</p>'}</section>`;
+ $('#view').innerHTML=`<section><div class="sh"><h2>Dépenses</h2><button class="pri" data-dep-new>+ Dépense</button></div>${window.SCEP_EMBED?'':`<div class="seg" role="group" aria-label="Filtrer" style="margin:10px 0">${[['tout','Tout'],['q','Quotidien'],['c','Copro']].map(([k,t])=>`<button data-depf="${k}" class="${depF===k?'on':''}" aria-pressed="${depF===k}">${t}</button>`).join('')}</div>`}<p class="sub">${l.length} dépense${l.length>1?'s':''} · ${eur(tot)} · période en cours. Quotidien : partagé par personne. Copro : aux tantièmes (travaux et charges).</p>${l.length?`<ul class="exp">${l.map(e=>row(e).replace('<small>',`<small><span class="tag ${isQ(e)?'tq':'tc'}">${isQ(e)?'Quotidien':e.page==='travaux'?'Copro · travaux':'Copro · charges'}</span> `)).join('')}</ul>`:'<p class="empty">Aucune dépense.</p>'}</section>`;
  $('#view').insertAdjacentHTML('beforeend',recHtml());$('#view').querySelector('[data-rec-new]').onclick=()=>recForm(null);$('#view').querySelectorAll('[data-rec]').forEach(li=>li.onclick=()=>recForm(recs.find(x=>x.id===li.dataset.rec)));
  $('#view').querySelectorAll('[data-depf]').forEach(b=>b.onclick=()=>{depF=b.dataset.depf;renderDeps()});$('#view').querySelector('[data-dep-new]').onclick=()=>openExp('quotidien')}
 function renderPage(p){const list=current(p),ex=list.filter(e=>e.kind!=='transfer');const total=ex.reduce((a,e)=>a+e.amount,0);const b=balances(list,isT(p)),st=settle(b);lastSt=st;
@@ -302,6 +302,8 @@ function openExp(p,e){editing=e||null;removeRc=false;const f=$('#ef').elements;c
  const sel=e?.parts?.length?e.parts:mems().map(m=>m.id);
  $('#partsF').hidden=pg!=='quotidien';$('#parts').innerHTML=mems().map(m=>`<label><input type="checkbox" value="${esc(m.id)}"${sel.includes(m.id)?' checked':''}>${esc(m.name)}</label>`).join('');
  $('#rcNow').innerHTML=e?.receipt?`Ticket joint : <button type="button" class="link" data-rc="${esc(e.receipt)}">voir</button> · <button type="button" class="link" id="rmRc">retirer</button>`:'';
+ if(!e){try{const lc=localStorage.getItem('scep-lastcat');if(lc&&p==='quotidien'){f.cat.value=lc;if(f.cat.selectedIndex<0)f.cat.value=pg+'|'+CATS[pg][0]}}catch(_){}
+  const seenT=new Set();$('#efTl').innerHTML=sortE(exps.filter(x=>x.kind!=='transfer'&&x.title)).filter(x=>!seenT.has(x.title)&&seenT.add(x.title)).slice(0,60).map(x=>`<option value="${esc(x.title)}">`).join('')}else $('#efTl').innerHTML='';
  $('#efDel').hidden=!e;$('#efErr').textContent='';$('#ef').dataset.p=pg;efTypeUpd();hint();$('#dlg').showModal()}
 function efTypeUpd(){const f=$('#ef').elements,pg=(f.cat.value||'quotidien|').split('|')[0];$('#ef').dataset.p=pg;$('#partsF').hidden=pg!=='quotidien';
  const c=(f.cat.value||'').split('|')[1]||'',ph=pg==='charges'&&cfg?.chargesRule==='nouveau'&&RECL.includes(c);
@@ -313,6 +315,7 @@ function hint(){const p=$('#ef').dataset.p,a=amt(),h=$('#chHint');
  if(isT(p))h.textContent=lotShares(a).map(x=>`${x.lot.name} ${eur(x.amt)}`).join(' · ');
  else{const n=document.querySelectorAll('#parts input:checked').length;h.textContent=n?`${eur(Math.round(a/n))} environ par personne (${n} pers.)`:''}}
 $('#ef').addEventListener('input',hint);$('#ef').elements.cat.addEventListener('change',efTypeUpd);
+$('#ef').elements.title.addEventListener('change',()=>{if(editing)return;const f=$('#ef').elements,t=f.title.value.trim(),x=sortE(exps.filter(y=>y.kind!=='transfer'&&y.title===t))[0];if(!x)return;const v=x.page+'|'+x.cat,o=f.cat.value;f.cat.value=v;if(f.cat.selectedIndex<0)f.cat.value=o;efTypeUpd();hint()});
 $('#allP').onclick=()=>{document.querySelectorAll('#parts input').forEach(i=>i.checked=true);hint()};
 $('#noP').onclick=()=>{document.querySelectorAll('#parts input').forEach(i=>i.checked=false);hint()};
 $('#rcNow').addEventListener('click',e=>{if(e.target.id==='rmRc'){removeRc=true;$('#rcNow').textContent='Le ticket sera retiré à l’enregistrement.'}});
@@ -326,6 +329,7 @@ $('#ef').addEventListener('submit',async ev=>{ev.preventDefault();const f=ev.tar
  const ok=$('#efOk');ok.disabled=true;er.textContent='';
  try{let receipt=removeRc?null:(editing?.receipt||null);const file=f.file.files[0];
   if(file){if(!assets)throw{message:'L’envoi de photos n’est pas disponible pour toi ici.'};ok.textContent='Envoi de la photo…';const r=await assets.upload(await shrink(file));receipt=r.id}
+  try{if(!editing)localStorage.setItem('scep-lastcat',f.cat.value)}catch(_){}
   const data={page:p,period:editing?.period||per(p),kind:'expense',title:f.title.value.trim(),amount:a,payer:f.payer.value,date:f.date.value||today(),cat:(f.cat.value.split('|')[1]||f.cat.value),parts,receipt,url:/^https:\/\//.test(f.url.value.trim())?f.url.value.trim():null,createdAt:editing?.createdAt||Date.now(),by:me||''};
   await (editing?db.collection('expenses').doc(editing.id):db.collection('expenses').doc()).set(data);
   $('#dlg').close();toast(editing?'Dépense modifiée':'Dépense ajoutée')}
@@ -391,7 +395,7 @@ $('#view').addEventListener('input',e=>{const k=e.target.dataset.k;if(!k||!draft
 $('#view').addEventListener('change',e=>{if(e.target.dataset.k==='m.lot'){draft.members[+e.target.dataset.i].lot=e.target.value;setDirty=true}if(e.target.dataset.k==='lot.sep'){draft.lots[+e.target.dataset.i].sep=e.target.checked;setDirty=true;$('#dirty').textContent='Modifications non enregistrées'}});
 $('#view').addEventListener('toggle',e=>{const d=e.target;if(d.dataset?.p){d.open?openH.add(d.dataset.p):openH.delete(d.dataset.p)}},true);
 $('#fab').onclick=()=>openExp(view in PAGES?view:'quotidien');
-window.SCEP_ADD={depense:()=>{if(cfg)openExp('quotidien')},open:function o(r,n=0){if(r.c==='expenses'){const e=exps.find(x=>x.id===r.id);if(e){if(e.kind!=='transfer')openExp(e.page,e)}else if(n<12)setTimeout(()=>o(r,n+1),400)}}};
+window.SCEP_ADD={act:o=>{if(o&&o.a==='voteCast')return argentClick('voteCast',{dataset:{id:o.id,i:String(o.i)}})},depense:()=>{if(cfg)openExp('quotidien')},open:function o(r,n=0){if(r.c==='expenses'){const e=exps.find(x=>x.id===r.id);if(e){if(e.kind!=='transfer')openExp(e.page,e)}else if(n<12)setTimeout(()=>o(r,n+1),400)}}};
 window.SCEP_STATE=()=>{try{const u=lotOf(me),{bq,bc,bt}=combo();return {me,lot:u,q:bq[u]||0,c:bc[u]||0,t:bt[u]||0,st:settle(bt).filter(x=>x.from===u||x.to===u).map(x=>({...x,fromN:name(x.from),toN:name(x.to)}))}}catch(e){return null}};
 
 // ===== Argent : budget, appels de fonds, votes, outillage, rappels =====
@@ -428,7 +432,7 @@ function renderCalls(){const l=[...calls].sort((a,b)=>(a.closed?1:0)-(b.closed?1
 const vW=pid=>{const m=mem(pid);if(!m)return 0;const l=lotById(m.lot);const n=mems().filter(x=>x.lot===m.lot).length||1;return (+l?.tant||0)/n};
 function vRes(v){const a=vans.filter(x=>x.vote===v.id&&mem(x.person)),T=mems().reduce((s,m)=>s+vW(m.id),0),r=v.opts.map(()=>0);let ex=0;for(const x of a)if(x.choice>=0&&x.choice<r.length){r[x.choice]+=vW(x.person);ex+=vW(x.person)}return {a,T,r,ex}}
 function renderVotes(){const l=[...votes].sort((a,b)=>(a.status==='clos'?1:0)-(b.status==='clos'?1:0)||(b.at||'').localeCompare(a.at||''));
- let h=`<section><div class="sh"><h2>Votes</h2><button class="pri" data-a="voteNew">+ Nouveau vote</button></div><p class="sub">Chaque personne vote. Son vote pèse les tantièmes de son appartement divisés par le nombre d’occupants (ex. Alexandre et Megan : 107,5 chacun).</p></section>`;
+ let h=`<section><div class="sh"><h2>Votes</h2><button class="pri" data-a="voteNew">+ Vote</button></div><p class="sub">Chaque personne vote. Son vote pèse les tantièmes de son appartement divisés par le nombre d’occupants (ex. Alexandre et Megan : 107,5 chacun).</p></section>`;
  if(!l.length)h+='<section><p class="empty">Aucun vote pour l’instant.</p></section>';
  for(const v of l){const {a,T,r,ex}=vRes(v),mine=vans.find(x=>x.vote===v.id&&x.person===me),open=v.status!=='clos',best=r.indexOf(Math.max(...r));
   h+=`<section><div class="sh"><div><h3>${esc(v.q)}</h3><p class="sub">Lancé par ${esc(name(v.by))}${v.due?` · jusqu’au ${fdate(v.due)}`:''} · ${a.length}/${mems().length} personnes ont voté (${T?Math.round(ex*100/T):0} % des tantièmes)${open?'':' · <b>clos</b>'}</p>${v.note?`<p class="sub">${esc(v.note)}</p>`:''}</div><span class="act"><button class="ghost" data-a="voteClose" data-id="${v.id}">${open?'Clore le vote':'Rouvrir'}</button><button class="ghost" data-a="voteDel" data-id="${v.id}">Supprimer</button></span></div>
