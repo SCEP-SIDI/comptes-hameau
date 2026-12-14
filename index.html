@@ -123,7 +123,7 @@ fieldset{border:1px solid var(--line);border-radius:10px;padding:8px 12px 12px;m
 <p id="rcNow" class="sub"></p>
 </div></details>
 <p id="efErr" class="err"></p>
-<div class="btns"><button type="button" class="danger" id="efDel">Supprimer</button><span></span><button type="button" class="ghost" id="efCancel">Annuler</button><button class="pri" id="efOk">Enregistrer</button></div>
+<div class="btns"><button type="button" class="danger" id="efDel">Supprimer</button><button type="button" class="ghost" id="efShare" hidden>Partager</button><span></span><button type="button" class="ghost" id="efCancel">Annuler</button><button class="pri" id="efOk">Enregistrer</button></div>
 </form></dialog>
 <dialog id="cf"><div class="pad"><h3 id="cfT"></h3><div id="cfX"></div><div class="btns"><button class="ghost" id="cfNo">Annuler</button><button class="pri" id="cfOk">OK</button></div></div></dialog>
 <dialog id="rm"><div class="pad"><h3>Relances par e-mail</h3><p class="sub">L’appli prépare les messages ; tu les envoies depuis ta messagerie (ou tu copies le texte dans WhatsApp).</p><div id="rmL"></div><div class="btns"><button class="ghost" id="rmClose">Fermer</button></div></div></dialog>
@@ -304,7 +304,7 @@ function openExp(p,e){editing=e||null;removeRc=false;const f=$('#ef').elements;c
  $('#rcNow').innerHTML=e?.receipt?`Ticket joint : <button type="button" class="link" data-rc="${esc(e.receipt)}">voir</button> · <button type="button" class="link" id="rmRc">retirer</button>`:'';
  if(!e){try{const lc=localStorage.getItem('scep-lastcat');if(lc&&p==='quotidien'){f.cat.value=lc;if(f.cat.selectedIndex<0)f.cat.value=pg+'|'+CATS[pg][0]}}catch(_){}
   const seenT=new Set();$('#efTl').innerHTML=sortE(exps.filter(x=>x.kind!=='transfer'&&x.title)).filter(x=>!seenT.has(x.title)&&seenT.add(x.title)).slice(0,60).map(x=>`<option value="${esc(x.title)}">`).join('')}else $('#efTl').innerHTML='';
- $('#efDel').hidden=!e;$('#efErr').textContent='';$('#ef').dataset.p=pg;efTypeUpd();hint();$('#dlg').showModal()}
+ $('#efDel').hidden=!e;$('#efShare').hidden=!e||!window.SCEP_SHARE;$('#efErr').textContent='';$('#ef').dataset.p=pg;efTypeUpd();hint();$('#dlg').showModal()}
 function efTypeUpd(){const f=$('#ef').elements,pg=(f.cat.value||'quotidien|').split('|')[0];$('#ef').dataset.p=pg;$('#partsF').hidden=pg!=='quotidien';
  const c=(f.cat.value||'').split('|')[1]||'',ph=pg==='charges'&&cfg?.chargesRule==='nouveau'&&RECL.includes(c);
  $('#efType').textContent=pg==='quotidien'||ph?'→ Quotidien : partagé par personne'+(ph?' (règle des charges)':''):'→ Copro : réparti aux tantièmes'+(pg==='travaux'?' · compte dans le budget travaux':'');
@@ -334,6 +334,7 @@ $('#ef').addEventListener('submit',async ev=>{ev.preventDefault();const f=ev.tar
   await (editing?db.collection('expenses').doc(editing.id):db.collection('expenses').doc()).set(data);
   $('#dlg').close();toast(editing?'Dépense modifiée':'Dépense ajoutée')}
  catch(e){er.textContent=msg(e)}finally{ok.disabled=false;ok.textContent='Enregistrer'}});
+$('#efShare').onclick=()=>{const e=editing;if(!e||!window.SCEP_SHARE)return;SCEP_SHARE({title:`Dépense : ${e.title} · ${eur(e.amount)} payé par ${name(e.payer)}`,path:'/comptes-hameau/#depenses',c:'expenses',id:e.id})};
 $('#efDel').onclick=async()=>{if(!editing)return;const e=editing;$('#dlg').close();if(await ask('Supprimer cette dépense ?',`<p>« ${esc(e.title)} » · ${eur(e.amount)}. Cette suppression est définitive.</p>`,'Supprimer')){try{await db.collection('expenses').doc(e.id).delete();toast('Dépense supprimée')}catch(x){toast(msg(x))}}};
 
 function ask(title,html,okLabel){return new Promise(res=>{$('#cfT').textContent=title;$('#cfX').innerHTML=html;$('#cfOk').textContent=okLabel;const d=$('#cf');
@@ -384,7 +385,7 @@ document.addEventListener('click',async ev=>{const rc=ev.target.closest('[data-r
  if(a==='addMem'){draft.members.push({id:'m'+Date.now().toString(36),name:'',email:'',lot:draft.lots[0]?.id||''});setDirty=true;return drawSettings()}
  if(a==='rmMem'){draft.members.splice(i,1);setDirty=true;return drawSettings()}
  if(a==='saveCfg'){const d=draft;if(d.members.some(m=>!m.name.trim())||d.lots.some(l=>!l.name.trim())){toast('Chaque personne et chaque appartement doit avoir un nom');return}
-  const clean={members:d.members.map(m=>({id:m.id,name:m.name.trim(),email:(m.email||'').trim().toLowerCase(),lot:m.lot})),lots:d.lots.map(l=>({id:l.id,name:l.name.trim(),tant:+l.tant||0,...(l.sep?{sep:true}:{})}))};
+  const clean={members:d.members.map(m=>({id:m.id,name:m.name.trim(),email:(m.email||'').trim().toLowerCase(),lot:m.lot,...(m.color?{color:m.color}:{})})),lots:d.lots.map(l=>({id:l.id,name:l.name.trim(),tant:+l.tant||0,...(l.sep?{sep:true}:{})}))};
   try{if(cfg)await db.doc('config/main').update(clean);else await db.doc('config/main').set({...clean,periods:{quotidien:'p'+Date.now().toString(36)+'q',charges:'p'+Date.now().toString(36)+'c'}});setDirty=false;toast('Réglages enregistrés')}catch(x){toast(msg(x))}}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('.x[data-a]'))e.target.click()});
