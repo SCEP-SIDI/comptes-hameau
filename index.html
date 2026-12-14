@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr"><head><meta charset="utf-8">
+<html lang="fr"><head><script src="/scep-embed.js"></script><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Comptes du hameau</title>
 <link rel="manifest" href="manifest.json"><meta name="theme-color" content="#2f3d45"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Comptes"><link rel="icon" href="/icon.svg"><link rel="apple-touch-icon" href="/icon.svg">
@@ -21,6 +21,9 @@ button,input,select,textarea{font:inherit;color:inherit}
 .sub{color:var(--mute);font-size:14px;margin:4px 0 0}.empty{color:var(--mute);padding:8px 0}
 button{cursor:pointer}:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.tag{font-size:11px;font-weight:700;border-radius:6px;padding:2px 7px;white-space:nowrap;align-self:center}.tq{background:light-dark(#fbede4,#3a2418);color:light-dark(#8a3c14,#f3b48d)}.tc{background:light-dark(#e6ecf3,#1d2a38);color:light-dark(#2c4a6b,#a9c4e4)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}.seg button{border:0;background:var(--bg);padding:8px 14px;min-height:40px;font-weight:600}.seg button.on{background:var(--ink);color:var(--bg)}
+#efMore summary{font-weight:600;font-size:14px}
 </style></head><body>
 
 <style>
@@ -108,13 +111,17 @@ fieldset{border:1px solid var(--line);border-radius:10px;padding:8px 12px 12px;m
 <dialog id="dlg"><form id="ef" class="pad" novalidate>
 <h3 id="efT">Nouvelle dépense</h3>
 <label>Intitulé<input name="title" maxlength="80" placeholder="Courses Intermarché" autocomplete="off"></label>
-<div class="two"><label>Montant (€)<input name="amount" inputmode="decimal" placeholder="0,00" autocomplete="off"></label><label>Date<input name="date" type="date"></label></div>
-<div class="two"><label>Payé par<select name="payer"></select></label><label>Catégorie<select name="cat"></select></label></div>
+<div class="two"><label>Montant (€)<input name="amount" inputmode="decimal" placeholder="0,00" autocomplete="off"></label><label>Payé par<select name="payer"></select></label></div>
+<label>Catégorie<select name="cat"></select></label>
+<p id="efType" class="sub" style="margin:0"></p>
+<details id="efMore"><summary>Plus d’options (date, pour qui, ticket)</summary><div style="display:grid;gap:12px;padding:6px 0 4px">
+<label>Date<input name="date" type="date"></label>
 <fieldset id="partsF"><legend>Pour qui ? <button type="button" class="link" id="allP">Tout le monde</button> <button type="button" class="link" id="noP">Personne</button></legend><div id="parts" class="chips"></div></fieldset>
 <p id="chHint" class="sub"></p>
 <label>Photo du ticket ou de la facture<input name="file" type="file" accept="image/*,application/pdf"></label>
 <label>Lien vers la facture (facultatif)<input name="url" type="url" inputmode="url" placeholder="https://drive.google.com/…" autocomplete="off"></label>
 <p id="rcNow" class="sub"></p>
+</div></details>
 <p id="efErr" class="err"></p>
 <div class="btns"><button type="button" class="danger" id="efDel">Supprimer</button><span></span><button type="button" class="ghost" id="efCancel">Annuler</button><button class="pri" id="efOk">Enregistrer</button></div>
 </form></dialog>
@@ -152,8 +159,11 @@ const msg=e=>e?.code==='42501'||/row-level security/i.test(e?.message||'')?'Acc�
 
 function split(total,w){const W=w.reduce((a,b)=>a+b,0);if(!W||!w.length)return w.map(()=>0);const raw=w.map(x=>total*x/W),out=raw.map(Math.floor);let r=total-out.reduce((a,b)=>a+b,0);const ord=raw.map((x,i)=>[x-Math.floor(x),i]).sort((a,b)=>b[0]-a[0]);for(let k=0;r>0;k++,r--)out[ord[k%ord.length][1]]++;return out}
 function lotShares(total){const lots=(cfg?.lots||[]).filter(l=>mems().some(m=>m.lot===l.id));const lp=split(total,lots.map(l=>+l.tant||0));return lots.map((l,i)=>({lot:l,amt:lp[i]}))}
+const RECL=['Électricité','Eau','Internet'];
+const perHead=e=>e.page==='charges'&&cfg?.chargesRule==='nouveau'&&RECL.includes(e.cat);
+function withRule(r,fn){const o=cfg.chargesRule;cfg.chargesRule=r;try{return fn()}finally{cfg.chargesRule=o}}
 function shares(e){const m={};
- if(isT(e.page)){for(const {lot,amt} of lotShares(e.amount))m[lot.id]=(m[lot.id]||0)+amt}
+ if(isT(e.page)&&!perHead(e)){for(const {lot,amt} of lotShares(e.amount))m[lot.id]=(m[lot.id]||0)+amt}
  else{const ids=(e.parts&&e.parts.length?e.parts:mems().map(x=>x.id));split(e.amount,ids.map(()=>1)).forEach((c,j)=>m[ids[j]]=(m[ids[j]]||0)+c)}
  return m}
 function balances(list,byLot){const b={},k=id=>byLot?lotOf(id):id;(byLot?units():mems()).forEach(u=>b[u.id]=0);
@@ -174,11 +184,12 @@ function render(){document.querySelectorAll('nav a').forEach(a=>a.classList.togg
  if(!cfg){$('#view').innerHTML='<section><h2>Pas encore configuré</h2><p>Ajoute les appartements, les tantièmes et les personnes dans <a href="#reglages">Réglages</a>.</p></section>';return}
  if(view==='historique')return renderHistory();
  if(view==='bilan')return renderBilan();
+ if(view==='depenses')return renderDeps();
  if(view==='budget')return renderBudget();if(view==='appels')return renderCalls();if(view==='votes')return renderVotes();if(view==='outils')return renderTools();
  renderPage(view)}
 
 function pstats(list,byLot){const o={},g=k=>o[byLot?lotOf(k):k]??={paid:0,share:0};for(const e of list){if(e.kind==='transfer')continue;g(e.payer).paid+=e.amount;const s=shares(e);for(const k in s)g(k).share+=s[k]}return o}
-function combo(){const bq=balances(current('quotidien'),true),bc=balances(current('charges'),true),bt={};for(const k of new Set([...Object.keys(bq),...Object.keys(bc)]))bt[k]=(bq[k]||0)+(bc[k]||0);return {bq,bc,bt}}
+function combo(){const cq=current('charges'),bq=balances(current('quotidien').concat(cq.filter(perHead)),true),bc=balances(cq.filter(e=>!perHead(e)),true),bt={};for(const k of new Set([...Object.keys(bq),...Object.keys(bc)]))bt[k]=(bq[k]||0)+(bc[k]||0);return {bq,bc,bt}}
 const sg=v=>`<span class="num ${v>0?'pos':v<0?'neg':''}">${v>0?'+':''}${eur(v)}</span>`;
 function renderBilan(){const {bq,bc,bt}=combo(),st=settle(bt);lastSt=st;const sq=pstats(current('quotidien'),true),sc=pstats(current('charges'),true),u=lotOf(me);
  let h='<section class="sum">';
@@ -196,11 +207,17 @@ async function payBoth(t){const {bq,bc}=combo(),alloc={quotidien:0,charges:0};le
  for(const [p,b] of [['quotidien',bq],['charges',bc]]){const x=Math.max(0,Math.min(rest,-(b[t.from]||0),b[t.to]||0));alloc[p]+=x;rest-=x}
  alloc.charges+=rest;const docs=[];
  if(alloc.charges>0)docs.push({page:'charges',payer:t.from,to:t.to,amount:alloc.charges});
- if(alloc.quotidien>0){const bm=balances(current('quotidien'));const dt=mems().filter(m=>m.lot===t.from).map(m=>[m.id,Math.max(0,-(bm[m.id]||0))]).sort((a,c)=>c[1]-a[1]),cr=mems().filter(m=>m.lot===t.to).map(m=>[m.id,Math.max(0,bm[m.id]||0)]).sort((a,c)=>c[1]-a[1]);let r=alloc.quotidien,i=0,j=0;
+ if(alloc.quotidien>0){const bm=balances(current('quotidien').concat(current('charges').filter(perHead)));const dt=mems().filter(m=>m.lot===t.from).map(m=>[m.id,Math.max(0,-(bm[m.id]||0))]).sort((a,c)=>c[1]-a[1]),cr=mems().filter(m=>m.lot===t.to).map(m=>[m.id,Math.max(0,bm[m.id]||0)]).sort((a,c)=>c[1]-a[1]);let r=alloc.quotidien,i=0,j=0;
   while(r>0&&i<dt.length&&j<cr.length){const x=Math.min(r,dt[i][1],cr[j][1]);if(x>0){docs.push({page:'quotidien',payer:dt[i][0],to:cr[j][0],amount:x});r-=x;dt[i][1]-=x;cr[j][1]-=x}if(!dt[i][1])i++;if(j<cr.length&&!cr[j][1])j++}
   if(r>0)docs.push({page:'quotidien',payer:dt[0]?.[0]||t.from,to:cr[0]?.[0]||t.to,amount:r})}
  for(const d of docs)await db.collection('expenses').doc().set({...d,period:per(d.page),kind:'transfer',note:'remb',date:today(),createdAt:Date.now(),title:''})}
 
+let depF='tout';
+function renderDeps(){const all=sortE(['quotidien','travaux','charges'].flatMap(p=>current(p)).filter(e=>e.kind!=='transfer'));
+ const isQ=e=>e.page==='quotidien'||perHead(e),l=all.filter(e=>depF==='tout'||(depF==='q')===isQ(e));
+ const tot=l.reduce((a,e)=>a+e.amount,0);
+ $('#view').innerHTML=`<section><div class="sh"><h2>Dépenses</h2><button class="pri" data-dep-new>+ Dépense</button></div><div class="seg" role="group" aria-label="Filtrer" style="margin:10px 0">${[['tout','Tout'],['q','Quotidien'],['c','Copro']].map(([k,t])=>`<button data-depf="${k}" class="${depF===k?'on':''}" aria-pressed="${depF===k}">${t}</button>`).join('')}</div><p class="sub">${l.length} dépense${l.length>1?'s':''} · ${eur(tot)} · période en cours. Quotidien : partagé par personne. Copro : aux tantièmes (travaux et charges).</p>${l.length?`<ul class="exp">${l.map(e=>row(e).replace('<small>',`<small><span class="tag ${isQ(e)?'tq':'tc'}">${isQ(e)?'Quotidien':e.page==='travaux'?'Copro · travaux':'Copro · charges'}</span> `)).join('')}</ul>`:'<p class="empty">Aucune dépense.</p>'}</section>`;
+ $('#view').querySelectorAll('[data-depf]').forEach(b=>b.onclick=()=>{depF=b.dataset.depf;renderDeps()});$('#view').querySelector('[data-dep-new]').onclick=()=>openExp('quotidien')}
 function renderPage(p){const list=current(p),ex=list.filter(e=>e.kind!=='transfer');const total=ex.reduce((a,e)=>a+e.amount,0);const b=balances(list,isT(p)),st=settle(b);lastSt=st;
  const u=isT(p)?lotOf(me):me,mine=me&&mem(me)?b[u]||0:null;
  const rule=isT(p)?`Réparti selon les tantièmes (sur ${totT()}) : chaque appartement compte pour un.`:'Partagé à parts égales entre les personnes cochées.';
@@ -230,8 +247,18 @@ function renderHistory(){const a=[...arch].sort((x,y)=>(y.closedAt||0)-(x.closed
 function histBody(r){const list=sortE(exps.filter(e=>e.period===r.period&&e.page===r.page));const b=r.balances||{},nm=r.names||{};
  return `<div class="hb"><h3>Soldes à la clôture</h3><ul class="ml">${Object.keys(b).map(k=>`<li><span>${esc(nm[k]||name(k))}</span><span class="num ${b[k]>0?'pos':b[k]<0?'neg':''}">${eur(b[k])}</span></li>`).join('')}</ul><h3>Dépenses</h3><ul class="exp">${list.map(e=>row(e,true)).join('')}</ul><p><button class="ghost" data-a="csvP" data-id="${esc(r.id)}">Exporter cette période</button></p></div>`}
 
+function rulesHtml(){if(!cfg)return'';const cur=cfg.chargesRule==='nouveau'?'nouveau':'ancien';
+ const A=withRule('ancien',()=>combo().bt),N=withRule('nouveau',()=>combo().bt);
+ const n=current('charges').filter(e=>e.kind!=='transfer'&&RECL.includes(e.cat)).length;
+ return `<section id="rulesSec"><h2>Règle des charges : avant / après</h2><p class="sub">Aujourd’hui : <b>${cur==='nouveau'?'nouvelle règle':'ancienne règle'}</b>. Nouvelle règle : l’électricité, l’eau et internet sont partagés <b>par personne</b> (Alexandre et Megan comptent pour 2) au lieu des tantièmes ; l’assurance et le reste des charges restent aux tantièmes. Concerne ${n} dépense${n>1?'s':''} de la période en cours. Aucune dépense n’est modifiée : seul le calcul change, et on peut revenir en arrière à tout moment.</p>
+ <div class="scroll"><table><thead><tr><th>Appartement</th><th class="r">Ancienne règle</th><th class="r">Nouvelle règle</th><th class="r">Écart</th></tr></thead><tbody>${units().map(u=>{const a=A[u.id]||0,b=N[u.id]||0;return `<tr><td>${esc(u.name)}</td><td class="r">${sg(a)}</td><td class="r">${sg(b)}</td><td class="r">${sg(b-a)}</td></tr>`}).join('')}</tbody></table></div>
+ <p class="sub">Solde quotidien + charges de chaque appartement. Positif : on lui doit.</p>
+ <div class="btns" style="justify-content:flex-start"><button class="${cur==='ancien'?'pri':'ghost'}" data-rule="ancien">${cur==='ancien'?'✓ ':''}Garder l’ancienne règle</button><button class="${cur==='nouveau'?'pri':'ghost'}" data-rule="nouveau">${cur==='nouveau'?'✓ ':''}Passer à la nouvelle règle</button></div></section>`}
+function addRules(){const v=$('#view');if(!v||$('#rulesSec'))return;v.insertAdjacentHTML('afterbegin',rulesHtml());v.querySelectorAll('[data-rule]').forEach(b=>b.onclick=async()=>{const r=b.dataset.rule;if(r===(cfg.chargesRule||'ancien'))return;
+ if(!await ask(r==='nouveau'?'Passer à la nouvelle règle ?':'Revenir à l’ancienne règle ?','<p>Les soldes de tout le monde seront recalculés comme dans le tableau. Aucune dépense n’est modifiée, et tu peux revenir en arrière ensuite.</p>','Confirmer'))return;
+ try{await db.doc('config/main').update({chargesRule:r});toast('Règle des charges enregistrée');window.HameauNews?.log({group:'Dépenses',text:(r==='nouveau'?'Nouvelle règle des charges : électricité, eau et internet partagés par personne':'Retour à l’ancienne règle des charges (tantièmes)'),url:'/comptes-hameau/#bilan'})}catch(x){toast(msg(x))}})}
 function renderSettings(){if(setDirty&&draft)return;const c=cfg||{members:[],lots:[]};draft={members:(c.members||[]).map(m=>({...m})),lots:(c.lots||[]).map(l=>({...l}))};drawSettings()}
-function drawSettings(){const d=draft;
+function drawSettings(){setTimeout(addRules,0);const d=draft;
  $('#view').innerHTML=`<section><h2>Appartements et tantièmes</h2><table class="ed"><thead><tr><th>Appartement</th><th class="r">Tantièmes</th><th></th></tr></thead><tbody>${d.lots.map((l,i)=>`<tr><td><input data-k="lot.name" data-i="${i}" value="${esc(l.name)}" aria-label="Nom de l’appartement"></td><td class="r"><input class="nb" data-k="lot.tant" data-i="${i}" inputmode="decimal" value="${esc(l.tant)}" aria-label="Tantièmes"></td><td><button class="mini" data-a="rmLot" data-i="${i}" aria-label="Supprimer l’appartement">×</button></td></tr>`).join('')}</tbody></table>
  <p class="sub" id="ttl"></p><button class="ghost" data-a="addLot">+ Appartement</button></section>
  <section><h2>Personnes</h2><p class="sub">Prénom, adresse e-mail (pour les relances) et appartement.</p><ul class="mem">${d.members.map((m,i)=>`<li><input data-k="m.name" data-i="${i}" value="${esc(m.name)}" placeholder="Prénom" aria-label="Prénom"><input data-k="m.email" data-i="${i}" type="email" value="${esc(m.email||'')}" placeholder="adresse e-mail" aria-label="E-mail"><select data-k="m.lot" data-i="${i}" aria-label="Appartement">${d.lots.map(l=>`<option value="${esc(l.id)}"${l.id===m.lot?' selected':''}>${esc(l.name)}</option>`).join('')}</select><button class="mini" data-a="rmMem" data-i="${i}" aria-label="Retirer">×</button></li>`).join('')}</ul><button class="ghost" data-a="addMem">+ Personne</button></section>
@@ -249,22 +276,28 @@ function openExp(p,e){editing=e||null;removeRc=false;const f=$('#ef').elements;c
  $('#efT').textContent=(e?'Modifier':'Nouvelle')+(pg==='charges'?' charge':pg==='travaux'?' dépense de travaux':' dépense');
  f.title.value=e?.title||'';f.amount.value=e?String((e.amount/100).toFixed(2)).replace('.',','):'';f.date.value=e?.date||today();f.file.value='';f.url.value=e?.url||'';
  f.payer.innerHTML=mems().map(m=>`<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('');f.payer.value=e?.payer||(mem(me)?me:mems()[0]?.id||'');
- f.cat.innerHTML=CATS[pg].map(c=>`<option>${esc(c)}</option>`).join('');f.cat.value=e?.cat||CATS[pg][0];
+ const GL={quotidien:'Quotidien · partagé par personne',travaux:'Copro · travaux (tantièmes)',charges:'Copro · charges'};
+ f.cat.innerHTML=(e?[pg]:['quotidien','travaux','charges']).map(g=>`<optgroup label="${GL[g]}">${CATS[g].map(c=>`<option value="${g}|${esc(c)}">${esc(c)}</option>`).join('')}</optgroup>`).join('');f.cat.value=pg+'|'+(e?.cat||CATS[pg][0]);if(f.cat.selectedIndex<0)f.cat.selectedIndex=0;
+ $('#efMore').open=!!(e&&(e.receipt||e.url||(e.parts||[]).length&&(e.parts||[]).length<mems().length));
  const sel=e?.parts?.length?e.parts:mems().map(m=>m.id);
  $('#partsF').hidden=pg!=='quotidien';$('#parts').innerHTML=mems().map(m=>`<label><input type="checkbox" value="${esc(m.id)}"${sel.includes(m.id)?' checked':''}>${esc(m.name)}</label>`).join('');
  $('#rcNow').innerHTML=e?.receipt?`Ticket joint : <button type="button" class="link" data-rc="${esc(e.receipt)}">voir</button> · <button type="button" class="link" id="rmRc">retirer</button>`:'';
- $('#efDel').hidden=!e;$('#efErr').textContent='';$('#ef').dataset.p=pg;hint();$('#dlg').showModal()}
+ $('#efDel').hidden=!e;$('#efErr').textContent='';$('#ef').dataset.p=pg;efTypeUpd();hint();$('#dlg').showModal()}
+function efTypeUpd(){const f=$('#ef').elements,pg=(f.cat.value||'quotidien|').split('|')[0];$('#ef').dataset.p=pg;$('#partsF').hidden=pg!=='quotidien';
+ const c=(f.cat.value||'').split('|')[1]||'',ph=pg==='charges'&&cfg?.chargesRule==='nouveau'&&RECL.includes(c);
+ $('#efType').textContent=pg==='quotidien'||ph?'→ Quotidien : partagé par personne'+(ph?' (règle des charges)':''):'→ Copro : réparti aux tantièmes'+(pg==='travaux'?' · compte dans le budget travaux':'');
+ if(!editing)$('#efT').textContent='Nouvelle dépense';hint()}
 function amt(){return Math.round(parseFloat(($('#ef').elements.amount.value||'').replace(/\s/g,'').replace(',','.'))*100)}
 function hint(){const p=$('#ef').dataset.p,a=amt(),h=$('#chHint');
  if(!(a>0)){h.textContent=isT(p)?'La dépense sera répartie selon les tantièmes.':'';return}
  if(isT(p))h.textContent=lotShares(a).map(x=>`${x.lot.name} ${eur(x.amt)}`).join(' · ');
  else{const n=document.querySelectorAll('#parts input:checked').length;h.textContent=n?`${eur(Math.round(a/n))} environ par personne (${n} pers.)`:''}}
-$('#ef').addEventListener('input',hint);
+$('#ef').addEventListener('input',hint);$('#ef').elements.cat.addEventListener('change',efTypeUpd);
 $('#allP').onclick=()=>{document.querySelectorAll('#parts input').forEach(i=>i.checked=true);hint()};
 $('#noP').onclick=()=>{document.querySelectorAll('#parts input').forEach(i=>i.checked=false);hint()};
 $('#rcNow').addEventListener('click',e=>{if(e.target.id==='rmRc'){removeRc=true;$('#rcNow').textContent='Le ticket sera retiré à l’enregistrement.'}});
 $('#efCancel').onclick=()=>$('#dlg').close();
-async function shrink(file){if(!file.type.startsWith('image/')||file.size<700000)return file;try{const bm=await createImageBitmap(file);const k=Math.min(1,1600/Math.max(bm.width,bm.height));const c=document.createElement('canvas');c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);c.getContext('2d').drawImage(bm,0,0,c.width,c.height);return await new Promise(r=>c.toBlob(b=>r(b||file),'image/jpeg',.82))}catch(_){return file}}
+async function shrink(file){if(!file.type.startsWith('image/')||file.type==='image/gif'||file.size<350000)return file;try{const bm=await createImageBitmap(file);const k=Math.min(1,2000/Math.max(bm.width,bm.height));const c=document.createElement('canvas');c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);c.getContext('2d').drawImage(bm,0,0,c.width,c.height);const tb=(t,q)=>new Promise(r=>c.toBlob(b=>r(b),t,q));let b=await tb('image/webp',.82);if(!b||b.type!=='image/webp')b=await tb('image/jpeg',.82);return b&&b.size<file.size?b:file}catch(_){return file}}
 $('#ef').addEventListener('submit',async ev=>{ev.preventDefault();const f=ev.target.elements,p=$('#ef').dataset.p,a=amt(),er=$('#efErr');
  if(!f.title.value.trim()){er.textContent='Donne un intitulé à la dépense.';return}
  if(!(a>0)){er.textContent='Indique un montant valide.';return}
@@ -273,7 +306,7 @@ $('#ef').addEventListener('submit',async ev=>{ev.preventDefault();const f=ev.tar
  const ok=$('#efOk');ok.disabled=true;er.textContent='';
  try{let receipt=removeRc?null:(editing?.receipt||null);const file=f.file.files[0];
   if(file){if(!assets)throw{message:'L’envoi de photos n’est pas disponible pour toi ici.'};ok.textContent='Envoi de la photo…';const r=await assets.upload(await shrink(file));receipt=r.id}
-  const data={page:p,period:editing?.period||per(p),kind:'expense',title:f.title.value.trim(),amount:a,payer:f.payer.value,date:f.date.value||today(),cat:f.cat.value,parts,receipt,url:/^https:\/\//.test(f.url.value.trim())?f.url.value.trim():null,createdAt:editing?.createdAt||Date.now(),by:me||''};
+  const data={page:p,period:editing?.period||per(p),kind:'expense',title:f.title.value.trim(),amount:a,payer:f.payer.value,date:f.date.value||today(),cat:(f.cat.value.split('|')[1]||f.cat.value),parts,receipt,url:/^https:\/\//.test(f.url.value.trim())?f.url.value.trim():null,createdAt:editing?.createdAt||Date.now(),by:me||''};
   await (editing?db.collection('expenses').doc(editing.id):db.collection('expenses').doc()).set(data);
   $('#dlg').close();toast(editing?'Dépense modifiée':'Dépense ajoutée')}
  catch(e){er.textContent=msg(e)}finally{ok.disabled=false;ok.textContent='Enregistrer'}});
@@ -337,7 +370,9 @@ $('#view').addEventListener('input',e=>{const k=e.target.dataset.k;if(!k||!draft
  setDirty=true;$('#dirty').textContent='Modifications non enregistrées'});
 $('#view').addEventListener('change',e=>{if(e.target.dataset.k==='m.lot'){draft.members[+e.target.dataset.i].lot=e.target.value;setDirty=true}});
 $('#view').addEventListener('toggle',e=>{const d=e.target;if(d.dataset?.p){d.open?openH.add(d.dataset.p):openH.delete(d.dataset.p)}},true);
-$('#fab').onclick=()=>openExp(view);
+$('#fab').onclick=()=>openExp(view in PAGES?view:'quotidien');
+window.SCEP_ADD={depense:()=>{if(cfg)openExp('quotidien')}};
+window.SCEP_STATE=()=>{try{const u=lotOf(me),{bq,bc,bt}=combo();return {me,lot:u,q:bq[u]||0,c:bc[u]||0,t:bt[u]||0,st:settle(bt).filter(x=>x.from===u||x.to===u).map(x=>({...x,fromN:name(x.from),toN:name(x.to)}))}}catch(e){return null}};
 
 // ===== Argent : budget, appels de fonds, votes, outillage, rappels =====
 let budget=null,calls=[],votes=[],vans=[],tools=[],rems=null,budEdit=false,remDone=false;
@@ -378,6 +413,7 @@ function renderVotes(){const l=[...votes].sort((a,b)=>(a.status==='clos'?1:0)-(b
  for(const v of l){const {a,T,r,ex}=vRes(v),mine=vans.find(x=>x.vote===v.id&&x.person===me),open=v.status!=='clos',best=r.indexOf(Math.max(...r));
   h+=`<section><div class="sh"><div><h3>${esc(v.q)}</h3><p class="sub">Lancé par ${esc(name(v.by))}${v.due?` · jusqu’au ${fdate(v.due)}`:''} · ${a.length}/${mems().length} personnes ont voté (${T?Math.round(ex*100/T):0} % des tantièmes)${open?'':' · <b>clos</b>'}</p>${v.note?`<p class="sub">${esc(v.note)}</p>`:''}</div><span class="act"><button class="ghost" data-a="voteClose" data-id="${v.id}">${open?'Clore le vote':'Rouvrir'}</button><button class="ghost" data-a="voteDel" data-id="${v.id}">Supprimer</button></span></div>
   <ul class="vopts">${v.opts.map((o,i)=>{const p=T?r[i]*100/T:0,pe=ex?r[i]*100/ex:0;return `<li>${open&&mem(me)?`<button class="${mine?.choice===i?'pri':'ghost'}" data-a="voteCast" data-id="${v.id}" data-i="${i}">${mine?.choice===i?'✓ ':''}${esc(o)}</button>`:`<b>${esc(o)}</b>`}<span class="bar1"><i style="width:${p.toFixed(1)}%"></i></span><span class="num">${r[i].toFixed(1).replace('.',',')} t. · ${pe.toFixed(0)} % des votes · ${p.toFixed(0)} % du total</span></li>`}).join('')}</ul>
+  ${open&&mem(me)?`<p class="sub">${mine?'Tu peux changer d’avis jusqu’à la clôture : touche une autre réponse, ou la tienne pour retirer ton vote.':'Touche une réponse pour voter. Tu pourras changer d’avis jusqu’à la clôture.'}</p>`:''}
   ${ex?`<p class="sub">${open?'En tête':'Résultat'} : <b>${esc(v.opts[best])}</b> · ${r[best]*2>T?'majorité absolue des tantièmes (plus de la moitié du total)':r[best]*2>ex?'majorité des tantièmes exprimés, mais pas absolue':'pas de majorité'}.</p>`:''}
   <details><summary class="sub">Qui a voté quoi</summary><ul class="det">${mems().map(m=>{const x=a.find(y=>y.person===m.id);return `<li><span>${esc(m.name)}</span><span class="sub">${vW(m.id).toFixed(1).replace('.',',')} t.</span><span>${x?esc(v.opts[x.choice]??'?'):'<span class="sub">pas encore voté</span>'}</span></li>`}).join('')}</ul></details></section>`}
  $('#view').innerHTML=h}
@@ -432,7 +468,7 @@ async function argentClick(a,el){const id=el.dataset.id;
  if(a==='callRemind'){const sh=callShares(c).filter(x=>!(c.paid||{})[x.lot.id]);if(!sh.length){toast('Tout le monde a versé');return}for(const x of sh)window.HameauNews?.log({group:'Appels de fonds',text:`Rappel : ${x.lot.name}, ta part pour « ${c.title} » est de ${eur(x.amt)}${c.due?' avant le '+fdate(c.due):''}.`,url:'/comptes-hameau/#appels',to:mems().filter(m=>m.lot===x.lot.id).map(m=>m.id)});toast(`Rappel envoyé à ${sh.length} appartement${sh.length>1?'s':''}`);return}
  if(a==='voteNew')return voteNew();
  const v=votes.find(x=>x.id===id);
- if(a==='voteCast'){if(!mem(me)){toast('Choisis ton prénom en haut');return}return db.collection('vote_ans').doc(`${id}_${me}`).set({vote:id,person:me,choice:+el.dataset.i,at:new Date().toISOString()})}
+ if(a==='voteCast'){if(!mem(me)){toast('Choisis ton prénom en haut');return}const mine=vans.find(x=>x.vote===id&&x.person===me);if(mine&&mine.choice===+el.dataset.i){await db.collection('vote_ans').doc(`${id}_${me}`).delete();toast('Vote retiré');return}await db.collection('vote_ans').doc(`${id}_${me}`).set({vote:id,person:me,choice:+el.dataset.i,at:new Date().toISOString()});toast(mine?'Vote modifié':'Vote enregistré');return}
  if(a==='voteClose')return db.collection('votes').doc(id).update({status:v.status==='clos'?'ouvert':'clos'});
  if(a==='voteDel'){if(await ask('Supprimer ce vote ?',`<p>« ${esc(v.q)} » et tous les votes seront effacés.</p>`,'Supprimer')){for(const x of vans.filter(y=>y.vote===id))await db.collection('vote_ans').doc(x.id).delete();await db.collection('votes').doc(id).delete()}return}
  if(a==='toolNew')return toolForm(null);
@@ -466,7 +502,7 @@ async function pwSelf(){const a=$('#np1')?.value||'',b=$('#np2')?.value||'',er=$
  if(a.length<8){er.textContent='8 caractères minimum.';return}if(a!==b){er.textContent='Les deux mots de passe ne sont pas identiques.';return}
  const {error}=await sb.auth.updateUser({password:a});if(error){er.textContent=/different from the old/i.test(error.message)?'Choisis un mot de passe différent de l’ancien.':error.message;return}
  $('#np1').value='';$('#np2').value='';toast('Mot de passe changé')}
-function route(){const h=location.hash.slice(1);view=['bilan','quotidien','charges','travaux','budget','appels','votes','outils','historique','reglages'].includes(h)?h:'bilan';if(view!=='reglages'){setDirty=false;draft=null}render()}
+function route(){const h=location.hash.slice(1);view=['depenses','bilan','quotidien','charges','travaux','budget','appels','votes','outils','historique','reglages'].includes(h)?h:'bilan';if(view!=='reglages'){setDirty=false;draft=null}render()}
 addEventListener('hashchange',route);route();
 
 const CFG=window.HAMEAU||{};
@@ -526,7 +562,7 @@ async function start(session){if(started)return;started=true;
  if(error||!ok){clearTimeout(timer);cfgLoaded=true;loginView(error?'Impossible de joindre la base de données.':`L’adresse ${session.user.email} n’est pas encore dans la liste de la copro. Demande à Alexandre de l’ajouter dans Réglages, puis reconnecte-toi.`);
   $('#view').insertAdjacentHTML('beforeend','<section><button class="ghost" data-a="logout">Se déconnecter</button></section>');return}
  db=makeDb();
- assets={upload:async b=>{const ext=b.type==='application/pdf'?'pdf':'jpg';const path=`${new Date().getFullYear()}/${crypto.randomUUID()}.${ext}`;const {error}=await sb.storage.from('tickets').upload(path,b,{contentType:b.type||'image/jpeg'});if(error)throw error;return {id:path}}};
+ assets={upload:async b=>{const ext=b.type==='application/pdf'?'pdf':b.type==='image/webp'?'webp':b.type==='image/png'?'png':'jpg';const path=`${new Date().getFullYear()}/${crypto.randomUUID()}.${ext}`;const {error}=await sb.storage.from('tickets').upload(path,b,{contentType:b.type||'image/jpeg'});if(error)throw error;return {id:path}}};
  const email=(session.user.email||'').toLowerCase();
  db.doc('config/main').onSnapshot(s=>{cfg=s.exists?s.data():null;cfgLoaded=true;clearTimeout(timer);status('');
   if(!mem(me)){const m=mems().find(x=>(x.email||'').toLowerCase()===email);if(m){me=m.id;try{localStorage.setItem('hameau-me',me)}catch(_){}}}
