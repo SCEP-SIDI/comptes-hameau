@@ -371,7 +371,7 @@ $('#view').addEventListener('input',e=>{const k=e.target.dataset.k;if(!k||!draft
 $('#view').addEventListener('change',e=>{if(e.target.dataset.k==='m.lot'){draft.members[+e.target.dataset.i].lot=e.target.value;setDirty=true}});
 $('#view').addEventListener('toggle',e=>{const d=e.target;if(d.dataset?.p){d.open?openH.add(d.dataset.p):openH.delete(d.dataset.p)}},true);
 $('#fab').onclick=()=>openExp(view in PAGES?view:'quotidien');
-window.SCEP_ADD={depense:()=>{if(cfg)openExp('quotidien')}};
+window.SCEP_ADD={depense:()=>{if(cfg)openExp('quotidien')},open:function o(r,n=0){if(r.c==='expenses'){const e=exps.find(x=>x.id===r.id);if(e){if(e.kind!=='transfer')openExp(e.page,e)}else if(n<12)setTimeout(()=>o(r,n+1),400)}}};
 window.SCEP_STATE=()=>{try{const u=lotOf(me),{bq,bc,bt}=combo();return {me,lot:u,q:bq[u]||0,c:bc[u]||0,t:bt[u]||0,st:settle(bt).filter(x=>x.from===u||x.to===u).map(x=>({...x,fromN:name(x.from),toN:name(x.to)}))}}catch(e){return null}};
 
 // ===== Argent : budget, appels de fonds, votes, outillage, rappels =====
@@ -507,7 +507,7 @@ addEventListener('hashchange',route);route();
 
 const CFG=window.HAMEAU||{};
 const sb=window.supabase&&/^https:/.test(CFG.url||'')?window.supabase.createClient(CFG.url,CFG.key):null;
-const act=(c,p,n)=>{try{const e=descr(c,p,n)||descr2(c,p,n);if(e&&e.text)window.HameauNews?.log(e);if(c==='expenses')budgetCross(p,n)}catch(x){console.error(x)}};
+const act=(c,p,n,id)=>{try{const e=descr(c,p,n)||descr2(c,p,n);if(e&&e.text){if(id&&n)e.ref={c,id};window.HameauNews?.log(e)}if(c==='expenses')budgetCross(p,n)}catch(x){console.error(x)}};
 function descr(c,p,n){const who=mem(me)?name(me):'Quelqu’un',PG={quotidien:'quotidien',charges:'charges',travaux:'travaux'},U='/comptes-hameau/#';
  if(c==='expenses'){const e=n||p;if(!e)return null;const pg=PG[e.page]||'';
   if(e.kind==='transfer'){if(p||e.note==='report')return null;return {group:'Remboursements',text:`${name(e.payer)} a remboursé ${eur(e.amount)} à ${name(e.to)} (${pg})`,url:U+e.page}}
@@ -538,7 +538,7 @@ function makeDb(){const L=[],cache={},loading={};
  sb.channel('kv-live').on('postgres_changes',{event:'*',schema:'public',table:'kv'},p=>{const r=p.eventType==='DELETE'?p.old:p.new;const c=r?.coll;if(!c||!cache[c])return reload();if(p.eventType==='DELETE')cache[c].delete(r.id);else cache[c].set(r.id,r.data);emit(c)}).subscribe();
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)reload()});setInterval(()=>{if(!document.hidden)reload()},60000);
  const ref=(c,id)=>({id,
-  async set(d){const prev=cache[c]?.get(id);const {error}=await sb.from('kv').upsert({coll:c,id,data:d,updated_at:new Date().toISOString()});if(error){if(!isNet(error))throw error;Q.push({op:'set',c,id,d,prev:prev??null,t:Date.now()});saveQ()}(cache[c]??=new Map()).set(id,d);saveL(c);emit(c);if(!error)act(c,prev,d)},
+  async set(d){const prev=cache[c]?.get(id);const {error}=await sb.from('kv').upsert({coll:c,id,data:d,updated_at:new Date().toISOString()});if(error){if(!isNet(error))throw error;Q.push({op:'set',c,id,d,prev:prev??null,t:Date.now()});saveQ()}(cache[c]??=new Map()).set(id,d);saveL(c);emit(c);if(!error)act(c,prev,d,id)},
   async update(d){const cur=cache[c]?.get(id);if(!cur)throw {message:'Document introuvable'};await this.set({...cur,...d})},
   async delete(){const prev=cache[c]?.get(id);const {error}=await sb.from('kv').delete().eq('coll',c).eq('id',id);if(error){if(!isNet(error))throw error;Q.push({op:'del',c,id,prev:prev??null,t:Date.now()});saveQ()}cache[c]?.delete(id);saveL(c);emit(c);if(!error)act(c,prev,null)},
   onSnapshot(cb,err){L.push({c,id,cb});if(cache[c])cb(snapDoc(c,id));else load(c).catch(e=>err&&err(e));return()=>{}}});
