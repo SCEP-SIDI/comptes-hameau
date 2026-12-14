@@ -166,7 +166,7 @@ const perHead=e=>e.page==='charges'&&cfg?.chargesRule==='nouveau'&&RECL.includes
 function withRule(r,fn){const o=cfg.chargesRule;cfg.chargesRule=r;try{return fn()}finally{cfg.chargesRule=o}}
 function shares(e){const m={};
  if(isT(e.page)&&!perHead(e)){for(const {lot,amt} of lotShares(e.amount)){if(lot.sep){const ms=mems().filter(x=>x.lot===lot.id);split(amt,ms.map(()=>1)).forEach((c,j)=>m[ms[j].id]=(m[ms[j].id]||0)+c)}else m[lot.id]=(m[lot.id]||0)+amt}}
- else{const ids=(e.parts&&e.parts.length?e.parts:mems().map(x=>x.id));split(e.amount,ids.map(()=>1)).forEach((c,j)=>m[ids[j]]=(m[ids[j]]||0)+c)}
+ else{const ids=(e.parts&&e.parts.length?e.parts:perHead(e)?regs():mems().map(x=>x.id));split(e.amount,ids.map(()=>1)).forEach((c,j)=>m[ids[j]]=(m[ids[j]]||0)+c)}
  return m}
 function balances(list,byLot){const b={},put=(id,v)=>{if(byLot&&sepL(id)){const ms=mems().filter(m=>m.lot===id);split(Math.abs(v),ms.map(()=>1)).forEach((c,j)=>b[ms[j].id]=(b[ms[j].id]||0)+Math.sign(v)*c);return}const u=byLot?lotOf(id):id;b[u]=(b[u]||0)+v};(byLot?units():mems()).forEach(u=>b[u.id]=0);
  for(const e of list){put(e.payer,e.amount);if(e.kind==='transfer'){put(e.to,-e.amount);continue}const s=shares(e);for(const x in s)put(x,-s[x])}
@@ -271,7 +271,7 @@ function histBody(r){const list=sortE(exps.filter(e=>e.period===r.period&&e.page
 function rulesHtml(){if(!cfg)return'';const cur=cfg.chargesRule==='nouveau'?'nouveau':'ancien';
  const A=withRule('ancien',()=>combo().bt),N=withRule('nouveau',()=>combo().bt);
  const n=current('charges').filter(e=>e.kind!=='transfer'&&RECL.includes(e.cat)).length;
- return `<section id="rulesSec"><h2>Règle des charges : avant / après</h2><p class="sub">Aujourd’hui : <b>${cur==='nouveau'?'nouvelle règle':'ancienne règle'}</b>. Nouvelle règle : l’électricité, l’eau et internet sont partagés <b>par personne</b> (Alexandre et Megan comptent pour 2) au lieu des tantièmes ; l’assurance et le reste des charges restent aux tantièmes. Concerne ${n} dépense${n>1?'s':''} de la période en cours. Aucune dépense n’est modifiée : seul le calcul change, et on peut revenir en arrière à tout moment.</p>
+ return `<section id="rulesSec"><h2>Règle des charges : avant / après</h2><p class="sub">Aujourd’hui : <b>${cur==='nouveau'?'nouvelle règle':'ancienne règle'}</b>. Nouvelle règle : l’électricité, l’eau et internet sont partagés <b>par personne</b> (Alexandre et Megan comptent pour 2 ; les personnes « occasionnelles » ne paient pas) au lieu des tantièmes ; l’assurance et le reste des charges restent aux tantièmes. Concerne ${n} dépense${n>1?'s':''} de la période en cours. Aucune dépense n’est modifiée : seul le calcul change, et on peut revenir en arrière à tout moment.</p>
  <div class="scroll"><table><thead><tr><th>Appartement</th><th class="r">Ancienne règle</th><th class="r">Nouvelle règle</th><th class="r">Écart</th></tr></thead><tbody>${units().map(u=>{const a=A[u.id]||0,b=N[u.id]||0;return `<tr><td>${esc(u.name)}</td><td class="r">${sg(a)}</td><td class="r">${sg(b)}</td><td class="r">${sg(b-a)}</td></tr>`}).join('')}</tbody></table></div>
  <p class="sub">Solde quotidien + charges de chaque appartement. Positif : on lui doit.</p>
  <div class="btns" style="justify-content:flex-start"><button class="${cur==='ancien'?'pri':'ghost'}" data-rule="ancien">${cur==='ancien'?'✓ ':''}Garder l’ancienne règle</button><button class="${cur==='nouveau'?'pri':'ghost'}" data-rule="nouveau">${cur==='nouveau'?'✓ ':''}Passer à la nouvelle règle</button></div></section>`}
