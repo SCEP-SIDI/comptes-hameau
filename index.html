@@ -212,11 +212,30 @@ async function payBoth(t){const {bq,bc}=combo(),alloc={quotidien:0,charges:0};le
   if(r>0)docs.push({page:'quotidien',payer:dt[0]?.[0]||t.from,to:cr[0]?.[0]||t.to,amount:r})}
  for(const d of docs)await db.collection('expenses').doc().set({...d,period:per(d.page),kind:'transfer',note:'remb',date:today(),createdAt:Date.now(),title:''})}
 
-let depF='tout';
+let depF='tout',recs=[],recLoaded=false,recBusy=false;
+const ymOf=d=>d.slice(0,7),ymAdd=(ym,n)=>{let [y,m]=ym.split('-').map(Number);m+=n;while(m>12){m-=12;y++}while(m<1){m+=12;y--}return y+'-'+String(m).padStart(2,'0')};
+async function recRun(){if(recBusy||!recLoaded||!cfg||!db)return;recBusy=true;try{const t=today(),cur=ymOf(t),dd=+t.slice(8);
+ for(const r of recs){if(r.off)continue;let ym=r.last?ymAdd(r.last,1):(r.from||cur),last=r.last||'',n=0;
+  while(ym<=cur&&n<24){const day=Math.min(28,Math.max(1,+r.day||1));if(ym===cur&&dd<day)break;const id='rec_'+r.id+'_'+ym.replace('-','');
+   if(!exps.some(e=>e.id===id))await db.collection('expenses').doc(id).set({page:r.page,period:per(r.page),kind:'expense',title:r.title,amount:r.amount,payer:r.payer,date:ym+'-'+String(day).padStart(2,'0'),cat:r.cat,parts:r.parts||[],receipt:null,url:null,createdAt:Date.now(),by:'',rec:r.id});
+   last=ym;ym=ymAdd(ym,1);n++}
+  if(last&&last!==r.last){const {id,...d}=r;await db.collection('recur').doc(r.id).set({...d,last})}}}catch(e){console.error(e)}finally{recBusy=false}}
+const GLR={quotidien:'Quotidien · par personne',travaux:'Copro · travaux',charges:'Copro · charges'};
+async function recForm(r){const n=!r;r=r||{page:'quotidien',cat:'Autre',day:1,payer:mem(me)?me:''};
+ const f=await formAsk(n?'Nouvelle dépense récurrente':'Modifier la dépense récurrente',`<label>Intitulé<input name="title" maxlength="80" value="${esc(r.title||'')}" placeholder="Internet, électricité, assurance…"></label>
+ <div class="two"><label>Montant chaque mois (€)<input name="amount" inputmode="decimal" value="${r.amount?e2(r.amount):''}" placeholder="0,00"></label><label>Le combien du mois<input name="day" type="number" min="1" max="28" value="${esc(r.day||1)}"></label></div>
+ <div class="two"><label>Payé par<select name="payer">${mems().map(m=>`<option value="${esc(m.id)}"${m.id===r.payer?' selected':''}>${esc(m.name)}</option>`).join('')}</select></label><label>Catégorie<select name="cat">${['quotidien','travaux','charges'].map(g=>`<optgroup label="${GLR[g]}">${CATS[g].map(c=>`<option value="${g}|${esc(c)}"${g===r.page&&c===r.cat?' selected':''}>${esc(c)}</option>`).join('')}</optgroup>`).join('')}</select></label></div>
+ <p class="sub" style="margin:0">La dépense est ajoutée toute seule chaque mois, le jour choisi, partagée comme une dépense normale. Si le montant change, modifie-la ici ou corrige la dépense du mois.</p>${n?'':'<label class="chk"><input type="checkbox" name="off">Arrêter cette dépense récurrente</label><label class="chk"><input type="checkbox" name="rm">La supprimer (les dépenses déjà ajoutées restent)</label>'}`,n?'Créer':'Enregistrer');
+ if(!f)return;const ref=db.collection('recur').doc(r.id||(Date.now().toString(36)+Math.random().toString(36).slice(2,6)));if(f.rm){await ref.delete();toast('Supprimée');return}
+ const a=cents(f.amount),[pg,cat]=(f.cat||'quotidien|Autre').split('|');if(!f.title.trim()||!(a>0)){toast('Il faut un intitulé et un montant');return}
+ const d={title:f.title.trim(),amount:a,day:Math.min(28,Math.max(1,parseInt(f.day)||1)),payer:f.payer,page:pg,cat,parts:[],off:!!f.off,from:r.from||ymOf(today()),last:r.last||'',by:r.by||me||''};
+ await ref.set(d);toast(n?'Dépense récurrente créée':'Enregistré');setTimeout(recRun,300)}
+function recHtml(){return `<section><div class="sh"><h2>Dépenses récurrentes</h2><button class="ghost" data-rec-new>+ Récurrente</button></div>${recs.length?`<ul class="rows">${recs.map(r=>`<li class="tr" data-rec="${esc(r.id)}" style="cursor:pointer"><span><b>${esc(r.title)}</b> <span class="tag ${r.page==='quotidien'?'tq':'tc'}">${GLR[r.page]||''}</span><br><span class="sub">${eur(r.amount)} le ${r.day} de chaque mois · payé par ${esc(name(r.payer))}${r.off?' · <b>arrêtée</b>':''}</span></span><span class="sub">Modifier</span></li>`).join('')}</ul>`:'<p class="empty">Aucune. Ajoute internet, l’électricité, l’assurance… elles s’ajouteront toutes seules chaque mois.</p>'}</section>`}
 function renderDeps(){const all=sortE(['quotidien','travaux','charges'].flatMap(p=>current(p)).filter(e=>e.kind!=='transfer'));
  const isQ=e=>e.page==='quotidien'||perHead(e),l=all.filter(e=>depF==='tout'||(depF==='q')===isQ(e));
  const tot=l.reduce((a,e)=>a+e.amount,0);
  $('#view').innerHTML=`<section><div class="sh"><h2>Dépenses</h2><button class="pri" data-dep-new>+ Dépense</button></div><div class="seg" role="group" aria-label="Filtrer" style="margin:10px 0">${[['tout','Tout'],['q','Quotidien'],['c','Copro']].map(([k,t])=>`<button data-depf="${k}" class="${depF===k?'on':''}" aria-pressed="${depF===k}">${t}</button>`).join('')}</div><p class="sub">${l.length} dépense${l.length>1?'s':''} · ${eur(tot)} · période en cours. Quotidien : partagé par personne. Copro : aux tantièmes (travaux et charges).</p>${l.length?`<ul class="exp">${l.map(e=>row(e).replace('<small>',`<small><span class="tag ${isQ(e)?'tq':'tc'}">${isQ(e)?'Quotidien':e.page==='travaux'?'Copro · travaux':'Copro · charges'}</span> `)).join('')}</ul>`:'<p class="empty">Aucune dépense.</p>'}</section>`;
+ $('#view').insertAdjacentHTML('beforeend',recHtml());$('#view').querySelector('[data-rec-new]').onclick=()=>recForm(null);$('#view').querySelectorAll('[data-rec]').forEach(li=>li.onclick=()=>recForm(recs.find(x=>x.id===li.dataset.rec)));
  $('#view').querySelectorAll('[data-depf]').forEach(b=>b.onclick=()=>{depF=b.dataset.depf;renderDeps()});$('#view').querySelector('[data-dep-new]').onclick=()=>openExp('quotidien')}
 function renderPage(p){const list=current(p),ex=list.filter(e=>e.kind!=='transfer');const total=ex.reduce((a,e)=>a+e.amount,0);const b=balances(list,isT(p)),st=settle(b);lastSt=st;
  const u=isT(p)?lotOf(me):me,mine=me&&mem(me)?b[u]||0:null;
@@ -575,6 +594,7 @@ async function start(session){if(started)return;started=true;
  db.collection('votes').onSnapshot(s=>{votes=s.docs.map(d=>({id:d.id,...d.data()}));rr('votes')},()=>{});
  db.collection('vote_ans').onSnapshot(s=>{vans=s.docs.map(d=>({id:d.id,...d.data()}));rr('vote_ans')},()=>{});
  db.collection('tools').onSnapshot(s=>{tools=s.docs.map(d=>({id:d.id,...d.data()}));rr('tools')},()=>{});
+ db.collection('recur').onSnapshot(s=>{recs=s.docs.map(d=>({id:d.id,...d.data()}));recLoaded=true;setTimeout(recRun,2000);if(view==='depenses')render()},()=>{});
  db.doc('reminders/main').onSnapshot(s=>{rems=s.exists?s.data():{};setTimeout(checkReminders,2500)},()=>{});}
 
 if(!sb){cfgLoaded=true;$('#view').innerHTML='<section><h2>Appli pas encore branchée</h2><p>Renseigne l’adresse et la clé Supabase dans le fichier <code>config.js</code>.</p></section>'}
