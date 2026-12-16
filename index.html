@@ -337,9 +337,15 @@ $('#ef').addEventListener('submit',async ev=>{ev.preventDefault();const f=ev.tar
   $('#dlg').close();toast(editing?'Dépense modifiée':'Dépense ajoutée')}
  catch(e){er.textContent=msg(e)}finally{ok.disabled=false;ok.textContent='Enregistrer'}});
 $('#efShare').onclick=()=>{const e=editing;if(!e||!window.SCEP_SHARE)return;SCEP_SHARE({title:`Dépense : ${e.title} · ${eur(e.amount)} payé par ${name(e.payer)}`,path:'/comptes-hameau/#depenses',c:'expenses',id:e.id})};
-$('#efDel').onclick=async()=>{if(!editing)return;const e=editing;$('#dlg').close();if(await ask('Supprimer cette dépense ?',`<p>« ${esc(e.title)} » · ${eur(e.amount)}. Cette suppression est définitive.</p>`,'Supprimer')){try{await db.collection('expenses').doc(e.id).delete();toast('Dépense supprimée')}catch(x){toast(msg(x))}}};
+$('#efDel').onclick=async()=>{if(!editing)return;const e=editing;$('#dlg').close();if(await ask('Supprimer cette dépense ?',`<p>« ${esc(e.title)} » · ${eur(e.amount)}. Cette suppression est définitive.</p>`,'Supprimer')){try{await db.collection('expenses').doc(e.id).delete()}catch(x){toast(msg(x))}}};
 
-function ask(title,html,okLabel){return new Promise(res=>{$('#cfT').textContent=title;$('#cfX').innerHTML=html;$('#cfOk').textContent=okLabel;const d=$('#cf');
+let UB=null,UT=null;
+function ubShow(u){if(u!==UB)return;if(!u.items.length){if(Date.now()-u.t<4000)setTimeout(()=>ubShow(u),400);return}
+ let el=document.getElementById('scepUndo');if(!el){el=document.createElement('div');el.id='scepUndo';el.setAttribute('role','status');el.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom));z-index:2147483000;display:flex;gap:14px;align-items:center;background:#22302a;color:#fff;border-radius:999px;padding:8px 8px 8px 18px;font:600 15px system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.3);max-width:calc(100vw - 24px)';document.body.appendChild(el)}
+ el.innerHTML='<span>Supprimé</span><button type="button" style="font:inherit;border:0;border-radius:999px;padding:9px 16px;background:#fff;color:#22302a;cursor:pointer">Annuler</button>';el.hidden=false;
+ el.querySelector('button').onclick=async()=>{const l=u.items.slice();UB=null;el.hidden=true;clearTimeout(UT);try{for(const x of l){const {error}=await sb.from('kv').upsert({coll:x.c,id:x.id,data:x.d,updated_at:new Date().toISOString()});if(error)throw error}document.dispatchEvent(new Event('visibilitychange'));toast('C’est revenu ✓')}catch(e){toast('Impossible d’annuler : '+(e.message||e))}};
+ clearTimeout(UT);UT=setTimeout(()=>{el.hidden=true;if(UB===u)UB=null},6000)}
+function ask(title,html,okLabel){if(/^(Supprimer|Retirer|Annuler le trajet)$/.test(okLabel||'')&&!/document|code|accès/i.test(title||'')){const u=UB={t:Date.now(),items:[]};setTimeout(()=>ubShow(u),700);return Promise.resolve(true)}return new Promise(res=>{$('#cfT').textContent=title;$('#cfX').innerHTML=html;$('#cfOk').textContent=okLabel;const d=$('#cf');
  const done=v=>{d.close();$('#cfOk').onclick=$('#cfNo').onclick=null;d.onclose=null;res(v)};$('#cfOk').onclick=()=>done(true);$('#cfNo').onclick=()=>done(false);d.onclose=()=>res(false);d.showModal()})}
 
 function remind(items,p){const L=$('#rmL');
@@ -567,7 +573,7 @@ function makeDb(){const L=[],cache={},loading={};
  const ref=(c,id)=>({id,
   async set(d){const prev=cache[c]?.get(id);const {error}=await sb.from('kv').upsert({coll:c,id,data:d,updated_at:new Date().toISOString()});if(error){if(!isNet(error))throw error;Q.push({op:'set',c,id,d,prev:prev??null,t:Date.now()});saveQ()}(cache[c]??=new Map()).set(id,d);saveL(c);emit(c);if(!error)act(c,prev,d,id)},
   async update(d){const cur=cache[c]?.get(id);if(!cur)throw {message:'Document introuvable'};await this.set({...cur,...d})},
-  async delete(){const prev=cache[c]?.get(id);const {error}=await sb.from('kv').delete().eq('coll',c).eq('id',id);if(error){if(!isNet(error))throw error;Q.push({op:'del',c,id,prev:prev??null,t:Date.now()});saveQ()}cache[c]?.delete(id);saveL(c);emit(c);if(!error)act(c,prev,null)},
+  async delete(){const prev=cache[c]?.get(id);if(UB&&prev!==undefined&&Date.now()-UB.t<10000)UB.items.push({c,id,d:prev});const {error}=await sb.from('kv').delete().eq('coll',c).eq('id',id);if(error){if(!isNet(error))throw error;Q.push({op:'del',c,id,prev:prev??null,t:Date.now()});saveQ()}cache[c]?.delete(id);saveL(c);emit(c);if(!error)act(c,prev,null)},
   onSnapshot(cb,err){L.push({c,id,cb});if(cache[c])cb(snapDoc(c,id));else load(c).catch(e=>err&&err(e));return()=>{}}});
  return {doc:p=>{const [c,i]=p.split('/');return ref(c,i)},collection:c=>({doc:i=>ref(c,i||crypto.randomUUID()),onSnapshot(cb,err){L.push({c,id:null,cb});if(cache[c])cb(snapCol(c));else load(c).catch(e=>err&&err(e));return()=>{}}})}}
 
