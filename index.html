@@ -144,7 +144,7 @@ const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const eur=c=>((c||0)/100).toLocaleString('fr-FR',{style:'currency',currency:'EUR'});
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
-const fdate=s=>{if(!s)return '';const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString('fr-FR',{day:'numeric',month:'short'})};
+const fdate=s=>{if(!s)return '';{const t=today(),y0=new Date(Date.now()-864e5),yd=y0.getFullYear()+'-'+String(y0.getMonth()+1).padStart(2,'0')+'-'+String(y0.getDate()).padStart(2,'0');if(s===t)return 'auj.';if(s===yd)return 'hier'}const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString('fr-FR',{day:'numeric',month:'short'})};
 const CATS={quotidien:['Courses','Repas','Matériaux','Outillage','Sorties','Autre'],charges:['Électricité','Eau','Assurance','Internet','Taxe foncière','Entretien','Autre'],travaux:['Electricité','Plomberie','Toiture','Ouvertures','Chappes','Outillage/imprévus','Cloisons/Isolation/Peinture','Echaffaudage','Livraisons/Bouffe','Fenêtres','Facade','Administratif/autre tricount','Autre']};
 const PAGES={quotidien:'Quotidien',charges:'Charges',travaux:'Travaux'};
 const isT=p=>p==='charges'||p==='travaux';
@@ -262,7 +262,7 @@ function renderPage(p){const list=current(p),ex=list.filter(e=>e.kind!=='transfe
  const byC={};ex.forEach(e=>{const c=e.cat||'Autre';byC[c]=(byC[c]||0)+e.amount});const cs=Object.entries(byC).sort((a,c)=>c[1]-a[1]);
  if(cs.length)h+=`<section><h2>Par catégorie</h2><ul class="cats">${cs.map(([c,v])=>`<li><span>${esc(c)}</span><span class="bar1"><i style="width:${(v/cs[0][1]*100).toFixed(1)}%"></i></span><span class="num">${eur(v)}</span></li>`).join('')}</ul></section>`;
  const s=sortE(list);
- h+=`<section><h2>Dépenses</h2>${s.length?`<ul class="exp">${s.map(e=>row(e,false)).join('')}</ul>`:'<p class="empty">Aucune dépense pour l’instant. Appuie sur « + Dépense » pour commencer.</p>'}</section>`;
+ h+=`<section><h2>Dépenses</h2>${s.length?`<ul class="exp">${s.map(e=>row(e,false)).join('')}</ul>`:'<p class="empty">Aucune dépense pour l’instant, le porte-monnaie se repose. Appuie sur « + Dépense » pour commencer.</p>'}</section>`;
  h+='<section class="foot"><button class="ghost" data-a="csv">Exporter (CSV)</button><button class="danger" data-a="reset">Remettre à zéro…</button></section>';
  $('#view').innerHTML=h}
 
@@ -347,6 +347,8 @@ $('#ef').addEventListener('submit',async ev=>{ev.preventDefault();const f=ev.tar
   $('#dlg').close();toast(editing?'Dépense modifiée':'Dépense ajoutée')}
  catch(e){er.textContent=msg(e)}finally{ok.disabled=false;ok.textContent='Enregistrer'}});
 $('#efShare').onclick=()=>{const e=editing;if(!e||!window.SCEP_SHARE)return;SCEP_SHARE({title:`Dépense : ${e.title} · ${eur(e.amount)} payé par ${name(e.payer)}`,path:'/comptes-hameau/#depenses',c:'expenses',id:e.id})};
+window.SCEP_LP_SEL='li.x[data-id]';
+window.SCEP_LP=el=>{const e=exps.find(x=>x.id===el.dataset.id);if(!e)return null;return [['Modifier',()=>openExp(view,e)],['Dupliquer (date d’aujourd’hui)',async()=>{const {id,...r}=e;try{await db.collection('expenses').doc().set({...r,date:today(),createdAt:Date.now(),by:me||r.by||''});toast('Dépense dupliquée')}catch(x){toast(msg(x))}}],['Supprimer',async()=>{if(await ask('Supprimer cette dépense ?',`<p>« ${esc(e.title||'')} » · ${eur(e.amount)}.</p>`,'Supprimer')){try{await db.collection('expenses').doc(e.id).delete()}catch(x){toast(msg(x))}}},true]]};
 $('#efDel').onclick=async()=>{if(!editing)return;const e=editing;$('#dlg').close();if(await ask('Supprimer cette dépense ?',`<p>« ${esc(e.title)} » · ${eur(e.amount)}. Cette suppression est définitive.</p>`,'Supprimer')){try{await db.collection('expenses').doc(e.id).delete()}catch(x){toast(msg(x))}}};
 
 let UB=null,UT=null;
@@ -390,7 +392,7 @@ document.addEventListener('click',async ev=>{const rc=ev.target.closest('[data-r
  if(a==='remindAll')return remind(group(lastSt),view);
  if(a==='logout'){await sb.auth.signOut();location.reload();return}
  if(a==='csvBoth')return exportCsv([...current('quotidien'),...current('charges')],`hameau-bilan-${today()}.csv`);
- if(a==='paid'){const t=lastSt[i];if(await ask('Enregistrer le remboursement ?',`<p>${esc(name(t.from))} a remboursé <b>${eur(t.amount)}</b> à ${esc(name(t.to))}.</p>`,'Enregistrer')){try{if(view==='bilan'){await payBoth(t);toast('Remboursement enregistré sur les deux pages');return}await db.collection('expenses').doc().set({page:view,period:per(view),kind:'transfer',note:'remb',payer:t.from,to:t.to,amount:t.amount,date:today(),createdAt:Date.now(),title:''});toast('Remboursement enregistré')}catch(x){toast(msg(x))}}return}
+ if(a==='paid'){const t=lastSt[i];if(await ask('Enregistrer le remboursement ?',`<p>${esc(name(t.from))} a remboursé <b>${eur(t.amount)}</b> à ${esc(name(t.to))}.</p>`,'Enregistrer')){try{const mine=t.from===lotOf(me),rest=lastSt.filter(x=>x!==t&&x.from===t.from).length;if(view==='bilan'){await payBoth(t);window.scepBuzz&&scepBuzz([10,50,14]);toast(mine&&!rest?'Te voilà à jour 👌':'Remboursement enregistré ✓');return}await db.collection('expenses').doc().set({page:view,period:per(view),kind:'transfer',note:'remb',payer:t.from,to:t.to,amount:t.amount,date:today(),createdAt:Date.now(),title:''});toast('Remboursement enregistré')}catch(x){toast(msg(x))}}return}
  if(a==='del'){if(await ask('Supprimer cette ligne ?','<p>Les soldes seront recalculés.</p>','Supprimer')){try{await db.collection('expenses').doc(el.dataset.id).delete()}catch(x){toast(msg(x))}}return}
  if(a==='csv')return exportCsv(current(view),`hameau-${view}-${today()}.csv`);
  if(a==='csvAll')return exportCsv(exps,`hameau-toutes-depenses-${today()}.csv`);
