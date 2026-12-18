@@ -336,7 +336,7 @@ $('#allP').onclick=()=>{document.querySelectorAll('#parts input').forEach(i=>i.c
 $('#noP').onclick=()=>{document.querySelectorAll('#parts input').forEach(i=>i.checked=false);hint()};
 $('#rcNow').addEventListener('click',e=>{if(e.target.id==='rmRc'){removeRc=true;$('#rcNow').textContent='Le ticket sera retiré à l’enregistrement.'}});
 $('#efCancel').onclick=()=>$('#dlg').close();
-async function shrink(file){if(!file.type.startsWith('image/')||file.type==='image/gif'||file.size<350000)return file;try{const bm=await createImageBitmap(file);const k=Math.min(1,2000/Math.max(bm.width,bm.height));const c=document.createElement('canvas');c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);c.getContext('2d').drawImage(bm,0,0,c.width,c.height);const tb=(t,q)=>new Promise(r=>c.toBlob(b=>r(b),t,q));let b=await tb('image/webp',.82);if(!b||b.type!=='image/webp')b=await tb('image/jpeg',.82);return b&&b.size<file.size?b:file}catch(_){return file}}
+async function shrink(file){if(!file.type.startsWith('image/')||file.type==='image/gif'||file.size<250000)return file;try{const bm=await createImageBitmap(file);const k=Math.min(1,1600/Math.max(bm.width,bm.height));const c=document.createElement('canvas');c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);c.getContext('2d').drawImage(bm,0,0,c.width,c.height);const tb=(t,q)=>new Promise(r=>c.toBlob(b=>r(b),t,q));let b=await tb('image/webp',.82);if(!b||b.type!=='image/webp')b=await tb('image/jpeg',.82);return b&&b.size<file.size?b:file}catch(_){return file}}
 $('#ef').addEventListener('submit',async ev=>{ev.preventDefault();const f=ev.target.elements,p=$('#ef').dataset.p,a=amt(),er=$('#efErr');
  if(!f.title.value.trim()){er.textContent='Donne un intitulé à la dépense.';return}
  if(!(a>0)){er.textContent='Indique un montant valide.';return}
@@ -614,7 +614,7 @@ async function start(session){if(started)return;started=true;
  if(error||!ok){clearTimeout(timer);cfgLoaded=true;loginView(error?'Impossible de joindre la base de données.':`L’adresse ${session.user.email} n’est pas encore dans la liste de la copro. Demande à Alexandre de l’ajouter dans Réglages, puis reconnecte-toi.`);
   $('#view').insertAdjacentHTML('beforeend','<section><button class="ghost" data-a="logout">Se déconnecter</button></section>');return}
  db=makeDb();
- assets={upload:async b=>{const ext=b.type==='application/pdf'?'pdf':b.type==='image/webp'?'webp':b.type==='image/png'?'png':'jpg';const path=`${new Date().getFullYear()}/${crypto.randomUUID()}.${ext}`;const {error}=await sb.storage.from('tickets').upload(path,b,{contentType:b.type||'image/jpeg'});if(error)throw error;return {id:path}}};
+ assets={upload:async b=>{const ext=b.type==='application/pdf'?'pdf':b.type==='image/webp'?'webp':b.type==='image/png'?'png':'jpg';const path=`${new Date().getFullYear()}/${crypto.randomUUID()}.${ext}`;const {error}=await sb.storage.from('tickets').upload(path,b,{cacheControl:'31536000',contentType:b.type||'image/jpeg'});if(error)throw error;return {id:path}}};
  const email=(session.user.email||'').toLowerCase();
  db.doc('config/main').onSnapshot(s=>{cfg=s.exists?s.data():null;cfgLoaded=true;clearTimeout(timer);status('');
   if(!mem(me)){const m=mems().find(x=>(x.email||'').toLowerCase()===email);if(m){me=m.id;try{localStorage.setItem('hameau-me',me)}catch(_){}}}
